@@ -1,0 +1,11 @@
+# Build & Temp Files
+.gradle/
+build/
+*.log
+*.tmp
+__pycache__/
+*.pyc
+user_data/
+.idea/
+.DS_Store
+Thumbs.db

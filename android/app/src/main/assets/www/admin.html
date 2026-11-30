@@ -1,0 +1,986 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>WavePro Player — Reseller &amp; Admin Console</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --bg-black: #06080d;
+            --bg-panel: #0a0e17;
+            --bg-card: #101624;
+            --bg-input: #0a0d15;
+            --border-subtle: rgba(255, 255, 255, 0.08);
+            --border-active: #00a2ff;
+            --accent-blue: #0077ff;
+            --accent-hover: #00a2ff;
+            --status-green: #10b981;
+            --status-yellow: #eab308;
+            --status-red: #ef4444;
+            --text-heading: #ffffff;
+            --text-body: #e2e8f0;
+            --text-muted: #94a3b8;
+            --text-dim: #64748b;
+            --font-ui: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+            --font-mono: 'JetBrains Mono', monospace;
+        }
+
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            user-select: none;
+        }
+
+        body {
+            background-color: var(--bg-black);
+            color: var(--text-body);
+            font-family: var(--font-ui);
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+            overflow-x: hidden;
+            -webkit-font-smoothing: antialiased;
+        }
+
+        /* Top Header */
+        .admin-topbar {
+            height: 56px;
+            background: #090c14;
+            border-bottom: 1px solid var(--border-subtle);
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 0 28px;
+            flex-shrink: 0;
+        }
+
+        .brand-block {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }
+
+        .brand-icon {
+            width: 32px;
+            height: 32px;
+            background: var(--accent-blue);
+            border-radius: 6px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: 800;
+            font-size: 15px;
+            color: #ffffff;
+        }
+
+        .brand-name {
+            font-size: 1.05rem;
+            font-weight: 700;
+            color: var(--text-heading);
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .role-pill {
+            background: rgba(37, 99, 235, 0.18);
+            border: 1px solid rgba(37, 99, 235, 0.4);
+            color: #60a5fa;
+            font-size: 0.68rem;
+            font-weight: 700;
+            padding: 2px 7px;
+            border-radius: 4px;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+
+        .topbar-actions {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }
+
+        .btn-action {
+            background: var(--bg-card);
+            border: 1px solid var(--border-subtle);
+            color: var(--text-body);
+            padding: 7px 14px;
+            border-radius: 6px;
+            font-size: 0.8rem;
+            font-weight: 600;
+            cursor: pointer;
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            transition: all 0.15s;
+            text-decoration: none;
+        }
+
+        .btn-action:hover {
+            border-color: rgba(255, 255, 255, 0.2);
+            color: #ffffff;
+        }
+
+        .btn-action.primary {
+            background: var(--accent-blue);
+            border-color: var(--accent-blue);
+            color: #ffffff;
+        }
+
+        .btn-action.primary:hover {
+            background: var(--accent-hover);
+        }
+
+        /* Container */
+        .admin-container {
+            max-width: 1400px;
+            width: 100%;
+            margin: 0 auto;
+            padding: 24px 28px;
+            flex: 1;
+        }
+
+        /* Metric Cards */
+        .metric-grid {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 16px;
+            margin-bottom: 24px;
+        }
+
+        .metric-card {
+            background: var(--bg-card);
+            border: 1px solid var(--border-subtle);
+            border-radius: 8px;
+            padding: 18px 20px;
+            display: flex;
+            flex-direction: column;
+            gap: 4px;
+        }
+
+        .metric-title {
+            font-size: 0.75rem;
+            font-weight: 600;
+            color: var(--text-muted);
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+
+        .metric-value {
+            font-size: 1.8rem;
+            font-weight: 800;
+            color: var(--text-heading);
+            font-family: var(--font-mono);
+        }
+
+        .metric-sub {
+            font-size: 0.72rem;
+            color: var(--text-dim);
+            margin-top: 2px;
+        }
+
+        /* Panels */
+        .admin-panel {
+            background: var(--bg-card);
+            border: 1px solid var(--border-subtle);
+            border-radius: 8px;
+            padding: 22px;
+            margin-bottom: 24px;
+        }
+
+        .panel-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 16px;
+        }
+
+        .panel-title {
+            font-size: 1.05rem;
+            font-weight: 700;
+            color: var(--text-heading);
+            display: flex;
+            align-items: center;
+            gap: 8px;
+        }
+
+        .panel-desc {
+            font-size: 0.78rem;
+            color: var(--text-muted);
+            margin-top: 2px;
+        }
+
+        /* Form Grid */
+        .form-grid {
+            display: grid;
+            grid-template-columns: 2fr 1fr 2fr 1.5fr 2fr auto;
+            gap: 12px;
+            align-items: end;
+        }
+
+        .f-group {
+            display: flex;
+            flex-direction: column;
+            gap: 5px;
+        }
+
+        .f-label {
+            font-size: 0.72rem;
+            font-weight: 600;
+            color: var(--text-muted);
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+
+        .input-dark {
+            background: var(--bg-input);
+            border: 1px solid var(--border-subtle);
+            color: #ffffff;
+            padding: 9px 12px;
+            border-radius: 6px;
+            font-size: 0.82rem;
+            font-family: var(--font-ui);
+            outline: none;
+            transition: border-color 0.15s;
+        }
+
+        .input-dark:focus {
+            border-color: var(--accent-blue);
+        }
+
+        /* Table */
+        .table-responsive {
+            overflow-x: auto;
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            text-align: left;
+            font-size: 0.82rem;
+        }
+
+        th {
+            background: #0a0d15;
+            color: var(--text-dim);
+            padding: 12px 14px;
+            font-weight: 700;
+            font-size: 0.72rem;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            border-bottom: 1px solid var(--border-subtle);
+        }
+
+        td {
+            padding: 12px 14px;
+            border-bottom: 1px solid var(--border-subtle);
+            vertical-align: middle;
+        }
+
+        tr:hover td {
+            background: rgba(255, 255, 255, 0.02);
+        }
+
+        .code-box {
+            font-family: var(--font-mono);
+            font-size: 0.82rem;
+            background: rgba(0, 0, 0, 0.4);
+            border: 1px solid rgba(255, 255, 255, 0.08);
+            padding: 3px 7px;
+            border-radius: 4px;
+            color: #93c5fd;
+            font-weight: 600;
+        }
+
+        /* Live Activity Indicator */
+        .watching-badge {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            background: rgba(16, 185, 129, 0.08);
+            border: 1px solid rgba(16, 185, 129, 0.25);
+            padding: 6px 10px;
+            border-radius: 6px;
+            color: #ffffff;
+            font-weight: 600;
+            max-width: 320px;
+        }
+
+        .watching-badge.idle {
+            background: rgba(148, 163, 184, 0.08);
+            border-color: rgba(148, 163, 184, 0.2);
+            color: var(--text-muted);
+        }
+
+        .pulse-dot {
+            width: 8px;
+            height: 8px;
+            background: var(--status-green);
+            border-radius: 50%;
+            box-shadow: 0 0 8px var(--status-green);
+            animation: pulse 1.5s infinite;
+            flex-shrink: 0;
+        }
+
+        .pulse-dot.gray {
+            background: #64748b;
+            box-shadow: none;
+            animation: none;
+        }
+
+        @keyframes pulse {
+            0% { opacity: 0.5; transform: scale(0.9); }
+            50% { opacity: 1; transform: scale(1.2); }
+            100% { opacity: 0.5; transform: scale(0.9); }
+        }
+
+        .channel-logo-mini {
+            width: 26px;
+            height: 20px;
+            object-fit: contain;
+            background: #000;
+            border-radius: 3px;
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            flex-shrink: 0;
+        }
+
+        .status-pill {
+            font-size: 0.68rem;
+            font-weight: 700;
+            padding: 3px 8px;
+            border-radius: 4px;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+        }
+
+        .status-pill.active {
+            background: rgba(16, 185, 129, 0.15);
+            color: var(--status-green);
+            border: 1px solid rgba(16, 185, 129, 0.3);
+        }
+
+        .status-pill.expired {
+            background: rgba(239, 68, 68, 0.15);
+            color: var(--status-red);
+            border: 1px solid rgba(239, 68, 68, 0.3);
+        }
+
+        .status-pill.suspended {
+            background: rgba(234, 179, 8, 0.15);
+            color: var(--status-yellow);
+            border: 1px solid rgba(234, 179, 8, 0.3);
+        }
+
+        .btn-table {
+            padding: 4px 9px;
+            font-size: 0.72rem;
+            font-weight: 600;
+            border-radius: 4px;
+            cursor: pointer;
+            border: 1px solid var(--border-subtle);
+            background: var(--bg-input);
+            color: var(--text-body);
+            transition: all 0.12s;
+        }
+
+        .btn-table:hover {
+            background: var(--accent-blue);
+            border-color: var(--accent-blue);
+            color: #ffffff;
+        }
+
+        .btn-table.danger {
+            color: var(--status-red);
+        }
+
+        .btn-table.danger:hover {
+            background: rgba(239, 68, 68, 0.2);
+            border-color: var(--status-red);
+        }
+
+        .btn-table.warning {
+            color: var(--status-yellow);
+        }
+
+        .btn-table.warning:hover {
+            background: rgba(234, 179, 8, 0.2);
+            border-color: var(--status-yellow);
+        }
+
+        .alert-banner {
+            display: none;
+            padding: 12px 18px;
+            border-radius: 6px;
+            font-size: 0.82rem;
+            font-weight: 600;
+            margin-bottom: 20px;
+        }
+
+        .live-dot-header {
+            width: 8px;
+            height: 8px;
+            background: var(--status-green);
+            border-radius: 50%;
+            display: inline-block;
+            box-shadow: 0 0 6px var(--status-green);
+        }
+    </style>
+</head>
+<body>
+
+    <!-- Header -->
+    <header class="admin-topbar">
+        <div class="brand-block">
+            <img src="assets/wavepro-icon-transparent.png" style="height: 32px; width: auto; object-fit: contain;" alt="WavePro">
+            <div class="brand-name">
+                <span>WavePro Player</span>
+                <span class="role-pill">Reseller &amp; Admin Panel</span>
+            </div>
+        </div>
+
+        <div class="topbar-actions">
+            <div style="display: flex; align-items: center; gap: 6px; font-size: 0.75rem; color: var(--status-green); margin-right: 12px;">
+                <span class="live-dot-header"></span>
+                <span>Live Sync Active</span>
+            </div>
+            <button class="btn-action" onclick="openClientPlayerWindow()" title="Launch Client Player">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <rect x="2" y="7" width="20" height="15" rx="2" ry="2"></rect>
+                    <polyline points="17 2 12 7 7 2"></polyline>
+                </svg>
+                <span>Launch Client Player</span>
+            </button>
+            <button class="btn-action" onclick="populateDemoClient()" title="Register New Device" style="background: linear-gradient(135deg, rgba(0, 119, 255, 0.25), rgba(0, 162, 255, 0.2)); border-color: rgba(0, 162, 255, 0.4);">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#38bdf8" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+                    <line x1="12" y1="5" x2="12" y2="19"></line>
+                    <line x1="5" y1="12" x2="19" y2="12"></line>
+                </svg>
+                <span style="color: #ffffff;">Quick Add Client</span>
+            </button>
+        </div>
+    </header>
+
+    <main class="admin-container">
+        <!-- Notification Alert -->
+        <div id="alertBox" class="alert-banner"></div>
+
+        <!-- Metrics Overview -->
+        <div class="metric-grid">
+            <div class="metric-card">
+                <span class="metric-title">Total Subscribers</span>
+                <span class="metric-value" id="mTotal">0</span>
+                <span class="metric-sub">Registered client devices</span>
+            </div>
+            <div class="metric-card">
+                <span class="metric-title">Active Now</span>
+                <span class="metric-value" id="mActive" style="color: var(--status-green);">0</span>
+                <span class="metric-sub">Subscriptions in good standing</span>
+            </div>
+            <div class="metric-card">
+                <span class="metric-title">Watching TV Right Now</span>
+                <span class="metric-value" id="mWatching" style="color: #60a5fa;">0</span>
+                <span class="metric-sub">Clients with live streams playing</span>
+            </div>
+            <div class="metric-card">
+                <span class="metric-title">Expired / Suspended</span>
+                <span class="metric-value" id="mExpired" style="color: var(--status-red);">0</span>
+                <span class="metric-sub">Access blocked or ended</span>
+            </div>
+        </div>
+
+        <!-- Panel 1: Device Activation & IPTV Server Linking -->
+        <div class="admin-panel">
+            <div class="panel-header">
+                <div>
+                    <h2 class="panel-title">
+                        <span>Link &amp; Activate Client Device</span>
+                    </h2>
+                    <p class="panel-desc">
+                        Enter the client's Device ID &amp; Key. Assign your IPTV server line secretly (credentials remain 100% invisible to client).
+                    </p>
+                </div>
+            </div>
+
+            <form id="formActivate" onsubmit="handleActivateDevice(event)">
+                <div class="form-grid">
+                    <div class="f-group">
+                        <label class="f-label">Client MAC Address / Device ID *</label>
+                        <input type="text" id="inMac" class="input-dark" required placeholder="44:7D:E0:29:31:75" style="font-family: var(--font-mono);">
+                    </div>
+                    <div class="f-group">
+                        <label class="f-label">Device Key *</label>
+                        <input type="text" id="inKey" class="input-dark" required placeholder="398478" style="font-family: var(--font-mono);">
+                    </div>
+                    <div class="f-group">
+                        <label class="f-label">Subscriber Name / Label</label>
+                        <input type="text" id="inName" class="input-dark" placeholder="e.g. Ahmed (Smart TV LG)">
+                    </div>
+                    <div class="f-group">
+                        <label class="f-label">Subscription Plan</label>
+                        <select id="inPlan" class="input-dark">
+                            <option value="24h">24 Hours (Free Trial)</option>
+                            <option value="1m">1 Month</option>
+                            <option value="3m">3 Months</option>
+                            <option value="6m">6 Months</option>
+                            <option value="12m" selected>12 Months (1 Year)</option>
+                            <option value="24m">24 Months (2 Years)</option>
+                        </select>
+                    </div>
+                    <div class="f-group">
+                        <label class="f-label">Assign IPTV Server Line *</label>
+                        <select id="inServerSelect" class="input-dark">
+                            <!-- Populated with saved servers -->
+                        </select>
+                    </div>
+                    <div>
+                        <button type="submit" class="btn-action primary" style="height: 38px; width: 100%;">
+                            Activate &amp; Link
+                        </button>
+                    </div>
+                </div>
+            </form>
+        </div>
+
+        <!-- Panel 2: Live Client Monitoring ("F CHNO KAYTFERREJ") -->
+        <div class="admin-panel" style="padding: 0; overflow: hidden;">
+            <div style="padding: 18px 22px; border-bottom: 1px solid var(--border-subtle); display: flex; justify-content: space-between; align-items: center;">
+                <div>
+                    <h3 class="panel-title">
+                        <span>Live Subscriber Monitoring (<span id="devCount">0</span>)</span>
+                    </h3>
+                    <p class="panel-desc">Real-time status of all devices and what channel each client is currently playing.</p>
+                </div>
+                <div style="font-size: 0.72rem; color: var(--text-muted); font-family: var(--font-mono);">
+                    Auto-refresh: <span style="color: var(--status-green);">Instant (0ms)</span>
+                </div>
+            </div>
+
+            <div class="table-responsive">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>Subscriber</th>
+                            <th>Device ID (MAC)</th>
+                            <th>Key</th>
+                            <th>Status</th>
+                            <th>🔥 What They Are Watching Now ("فاش كيتفرج")</th>
+                            <th>Assigned Server</th>
+                            <th>Expiration</th>
+                            <th>Actions</th>
+                        </tr>
+                    </thead>
+                    <tbody id="tableBody">
+                        <!-- Populated by JS -->
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </main>
+
+    <footer style="text-align: center; padding: 24px 0 16px; color: var(--text-dim); font-size: 0.75rem; border-top: 1px solid var(--border-subtle); margin-top: 32px;">
+        &copy; 2026 WavePro Technologies Inc. &bull; Enterprise Fleet Management Build 2.4.0 (Windows x64) &bull; All Rights Reserved
+    </footer>
+    
+
+    <script>
+        const STORAGE_DEVICES = 'wavepro_managed_devices_v1';
+        const STORAGE_SERVERS = 'wavepro_saved_servers_v2';
+
+        // Real-time inter-tab communication channel (Instant 0ms sync)
+        const syncChannel = ('BroadcastChannel' in window) ? new BroadcastChannel('wavepro_sync_bus') : null;
+
+        // In-memory live activity cache: { mac: { isPlaying, channel, section, iconUrl, lastSeen, quality } }
+        let liveActivityMap = {};
+
+        // Helper: retrieve live activity for a given MAC from memory or shared localStorage
+        function getLiveActivityForMac(rawMac) {
+            if (!rawMac) return null;
+            const mac = rawMac.toUpperCase();
+            let act = liveActivityMap[mac] || null;
+
+            // 1. Check individual key in localStorage (written in real-time by client)
+            try {
+                const raw = localStorage.getItem('wavepro_live_act_' + mac);
+                if (raw) {
+                    const parsed = JSON.parse(raw);
+                    if (parsed && (!act || (parsed.lastSeen && parsed.lastSeen > (act.lastSeen || 0)))) {
+                        act = parsed;
+                        liveActivityMap[mac] = parsed;
+                    }
+                }
+            } catch(e) {}
+
+            // 2. Fallback: check aggregated activities map
+            try {
+                const rawAll = localStorage.getItem('wavepro_all_activities');
+                if (rawAll) {
+                    const allMap = JSON.parse(rawAll);
+                    if (allMap && allMap[mac]) {
+                        const parsed = allMap[mac];
+                        if (!act || (parsed.lastSeen && parsed.lastSeen > (act.lastSeen || 0))) {
+                            act = parsed;
+                            liveActivityMap[mac] = parsed;
+                        }
+                    }
+                }
+            } catch(e) {}
+
+            return act;
+        }
+
+        function getSavedServers() {
+            const raw = localStorage.getItem(STORAGE_SERVERS);
+            if (!raw) return [{ id: 'srv_default', name: 'Business Cloud IPTV', type: 'xtream', host: 'http://pro.business-cloud-8.ru', user: '2d04a60e101e', pass: '959bea7a05', isActive: true }];
+            try { return JSON.parse(raw); } catch(e) { return []; }
+        }
+
+        function getManagedDevices() {
+                        let raw = localStorage.getItem(STORAGE_DEVICES);
+            if (raw && raw.includes('My Test Client Player')) {
+                raw = raw.replace(/My Test Client Player/g, 'Client Device');
+                localStorage.setItem(STORAGE_DEVICES, raw);
+            }
+            if (!raw) {
+                // Initialize with default client (the current desktop app's ID)
+                const initial = [
+                    {
+                        id: 'dev_client_1',
+                        mac: '44:7D:E0:29:31:75',
+                        key: '398478',
+                        name: 'Client Device (Living Room TV)',
+                        serverId: 'srv_default',
+                        serverName: 'Business Cloud IPTV',
+                        plan: '12m',
+                        expireDate: new Date(Date.now() + 365*24*3600*1000).toISOString(),
+                        status: 'active',
+                        created: new Date().toISOString()
+                    }
+                ];
+                localStorage.setItem(STORAGE_DEVICES, JSON.stringify(initial));
+                return initial;
+            }
+            try { return JSON.parse(raw); } catch(e) { return []; }
+        }
+
+        function saveManagedDevices(list) {
+            localStorage.setItem(STORAGE_DEVICES, JSON.stringify(list));
+            renderDevicesTable();
+            broadcastSync({ type: 'DEVICES_UPDATED' });
+        }
+
+        function populateServerDropdown() {
+            const select = document.getElementById('inServerSelect');
+            select.innerHTML = '';
+            const servers = getSavedServers();
+            servers.forEach(s => {
+                const opt = document.createElement('option');
+                opt.value = s.id;
+                opt.innerText = s.name + (s.type === 'xtream' ? ' (Xtream)' : ' (M3U)');
+                select.appendChild(opt);
+            });
+        }
+
+        function showAlert(msg, isSuccess = true) {
+            const box = document.getElementById('alertBox');
+            box.style.display = 'block';
+            box.innerText = msg;
+            box.style.background = isSuccess ? 'rgba(16, 185, 129, 0.18)' : 'rgba(239, 68, 68, 0.18)';
+            box.style.color = isSuccess ? '#10b981' : '#ef4444';
+            box.style.border = isSuccess ? '1px solid rgba(16, 185, 129, 0.3)' : '1px solid rgba(239, 68, 68, 0.3)';
+            setTimeout(() => { box.style.display = 'none'; }, 4000);
+        }
+
+        function handleActivateDevice(e) {
+            e.preventDefault();
+            const mac = document.getElementById('inMac').value.trim().toUpperCase();
+            const key = document.getElementById('inKey').value.trim();
+            const name = document.getElementById('inName').value.trim() || 'Subscriber';
+            const plan = document.getElementById('inPlan').value;
+            const serverId = document.getElementById('inServerSelect').value;
+
+            const servers = getSavedServers();
+            const srv = servers.find(s => s.id === serverId) || servers[0];
+
+            let expDate = new Date();
+            if (plan === '24h') expDate.setHours(expDate.getHours() + 24);
+            else if (plan === '1m') expDate.setMonth(expDate.getMonth() + 1);
+            else if (plan === '3m') expDate.setMonth(expDate.getMonth() + 3);
+            else if (plan === '6m') expDate.setMonth(expDate.getMonth() + 6);
+            else if (plan === '12m') expDate.setFullYear(expDate.getFullYear() + 1);
+            else if (plan === '24m') expDate.setFullYear(expDate.getFullYear() + 2);
+
+            let list = getManagedDevices();
+            // Remove existing with same MAC if any
+            list = list.filter(d => d.mac.toUpperCase() !== mac);
+
+            const newDev = {
+                id: 'dev_' + Date.now(),
+                mac: mac,
+                key: key,
+                name: name,
+                serverId: srv ? srv.id : 'srv_default',
+                serverName: srv ? srv.name : 'Business Cloud IPTV',
+                plan: plan,
+                expireDate: expDate.toISOString(),
+                status: 'active',
+                created: new Date().toISOString()
+            };
+
+            list.unshift(newDev);
+            saveManagedDevices(list);
+
+            showAlert(`Device ${mac} successfully activated with ${srv ? srv.name : 'server'}!`);
+
+            // Clear inputs
+            document.getElementById('inMac').value = '';
+            document.getElementById('inKey').value = '';
+            document.getElementById('inName').value = '';
+
+            // Notify client app window to immediately reload channels
+            broadcastSync({ type: 'DEVICE_ACTIVATED', mac: mac, server: srv });
+        }
+
+        function extendSubscription(id, months) {
+            let list = getManagedDevices();
+            const dev = list.find(d => d.id === id);
+            if (dev) {
+                let cur = new Date(dev.expireDate);
+                if (cur < new Date()) cur = new Date();
+                cur.setMonth(cur.getMonth() + months);
+                dev.expireDate = cur.toISOString();
+                dev.status = 'active';
+                saveManagedDevices(list);
+                showAlert(`Subscription extended by ${months} month(s) for ${dev.mac}.`);
+                broadcastSync({ type: 'STATUS_CHANGED', mac: dev.mac, status: 'active' });
+            }
+        }
+
+        function toggleDeviceStatus(id) {
+            let list = getManagedDevices();
+            const dev = list.find(d => d.id === id);
+            if (dev) {
+                dev.status = (dev.status === 'active') ? 'suspended' : 'active';
+                saveManagedDevices(list);
+                showAlert(`Device ${dev.mac} status updated to: ${dev.status.toUpperCase()}.`);
+                broadcastSync({ type: 'STATUS_CHANGED', mac: dev.mac, status: dev.status });
+            }
+        }
+
+        function deleteDevice(id) {
+            if (!confirm('Are you sure you want to remove this client device?')) return;
+            let list = getManagedDevices();
+            const target = list.find(d => d.id === id);
+            list = list.filter(d => d.id !== id);
+            saveManagedDevices(list);
+            showAlert('Device removed.');
+            if (target) {
+                broadcastSync({ type: 'STATUS_CHANGED', mac: target.mac, status: 'unregistered' });
+            }
+        }
+
+        function renderDevicesTable() {
+            const list = getManagedDevices();
+            const tbody = document.getElementById('tableBody');
+            tbody.innerHTML = '';
+
+            const now = new Date();
+            let totalActive = 0;
+            let totalWatching = 0;
+            let totalExpired = 0;
+
+            document.getElementById('devCount').innerText = list.length;
+            document.getElementById('mTotal').innerText = list.length;
+
+            if (list.length === 0) {
+                tbody.innerHTML = `<tr><td colspan="8" style="text-align: center; color: var(--text-dim); padding: 36px;">No registered devices. Use the activation form above to link a client.</td></tr>`;
+            }
+
+            list.forEach(item => {
+                const isExp = new Date(item.expireDate) < now;
+                const isSuspended = (item.status === 'suspended');
+                const isActive = (item.status === 'active' && !isExp);
+
+                if (isActive) totalActive++;
+                else totalExpired++;
+
+                // Check live watching activity from memory or shared storage
+                const act = getLiveActivityForMac(item.mac);
+                const isLiveWatching = act && act.isPlaying && (Date.now() - (act.lastSeen || 0) < 60000); // seen within 60s
+
+                if (isLiveWatching) totalWatching++;
+
+                let watchingHtml = '';
+                if (!isActive) {
+                    watchingHtml = `<span style="color: var(--text-dim); font-size: 0.75rem;">Access Suspended / Expired</span>`;
+                } else if (isLiveWatching) {
+                    const iconImg = act.iconUrl ? `<img src="${act.iconUrl}" class="channel-logo-mini" alt="" onerror="this.style.display='none'">` : '';
+                    watchingHtml = `
+                        <div class="watching-badge">
+                            <span class="pulse-dot"></span>
+                            ${iconImg}
+                            <div style="overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 260px;">
+                                <span style="color: #60a5fa; font-weight: 700;">${escapeHtml(act.channel)}</span>
+                                <span style="font-size: 0.68rem; color: #94a3b8; display: block;">${escapeHtml(act.section || 'Live TV')} &bull; <strong style="color: #10b981;">Watching Now</strong></span>
+                            </div>
+                        </div>
+                    `;
+                } else if (act && !act.isPlaying && (Date.now() - (act.lastSeen || 0) < 60000)) {
+                    watchingHtml = `
+                        <div class="watching-badge idle">
+                            <span class="pulse-dot gray"></span>
+                            <span style="font-size: 0.75rem; color: var(--text-muted);">In Menu / Paused</span>
+                        </div>
+                    `;
+                } else {
+                    watchingHtml = `<span style="color: var(--text-dim); font-size: 0.75rem; font-family: var(--font-mono);">○ Offline</span>`;
+                }
+
+                let statusBadge = '';
+                if (isSuspended) {
+                    statusBadge = `<span class="status-pill suspended">Suspended</span>`;
+                } else if (isExp) {
+                    statusBadge = `<span class="status-pill expired">Expired</span>`;
+                } else {
+                    const daysLeft = Math.ceil((new Date(item.expireDate) - now) / (1000*3600*24));
+                    statusBadge = `<span class="status-pill active">Active (${daysLeft}d)</span>`;
+                }
+
+                const tr = document.createElement('tr');
+                tr.innerHTML = `
+                    <td><strong>${escapeHtml(item.name)}</strong></td>
+                    <td><span class="code-box">${escapeHtml(item.mac)}</span></td>
+                    <td><code style="font-family: var(--font-mono); color: var(--text-muted);">${escapeHtml(item.key)}</code></td>
+                    <td>${statusBadge}</td>
+                    <td>${watchingHtml}</td>
+                    <td><span style="font-size: 0.78rem; color: #93c5fd; font-weight: 600;">${escapeHtml(item.serverName || 'Business Cloud')}</span></td>
+                    <td style="font-size: 0.75rem; color: var(--text-muted); font-family: var(--font-mono);">${item.expireDate.split('T')[0]}</td>
+                    <td>
+                        <div style="display: flex; gap: 6px;">
+                            <button class="btn-table" title="Add 1 Month" onclick="extendSubscription('${item.id}', 1)">+1M</button>
+                            <button class="btn-table" title="Add 1 Year" onclick="extendSubscription('${item.id}', 12)">+1Y</button>
+                            <button class="btn-table ${item.status === 'active' ? 'warning' : ''}" onclick="toggleDeviceStatus('${item.id}')">
+                                ${item.status === 'active' ? 'Cut Stream' : 'Unblock'}
+                            </button>
+                            <button class="btn-table danger" title="Delete" onclick="deleteDevice('${item.id}')">🗑</button>
+                        </div>
+                    </td>
+                `;
+                tbody.appendChild(tr);
+            });
+
+            document.getElementById('mActive').innerText = totalActive;
+            document.getElementById('mWatching').innerText = totalWatching;
+            document.getElementById('mExpired').innerText = totalExpired;
+        }
+
+        function escapeHtml(str) {
+            if (!str) return '';
+            return String(str).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+        }
+
+        function populateDemoClient() {
+            const list = getManagedDevices();
+            const macRandom = '00:1A:79:' + Math.floor(Math.random()*89+10) + ':' + Math.floor(Math.random()*89+10) + ':' + Math.floor(Math.random()*89+10);
+            const keyRandom = String(Math.floor(Math.random()*899999+100000));
+            const names = ['Karim B. (Casablanca)', 'Yassine M. (Rabat)', 'Omar T. (Tanger)', 'Mehdi K. (Marrakech)'];
+            const chosenName = names[Math.floor(Math.random()*names.length)];
+
+            const oneYear = new Date();
+            oneYear.setFullYear(oneYear.getFullYear() + 1);
+
+            list.push({
+                id: 'dev_' + Date.now(),
+                mac: macRandom,
+                key: keyRandom,
+                name: chosenName,
+                serverId: 'srv_default',
+                serverName: 'Business Cloud IPTV',
+                plan: '12m',
+                expireDate: oneYear.toISOString(),
+                status: 'active',
+                created: new Date().toISOString()
+            });
+
+            saveManagedDevices(list);
+            showAlert(`Registered client: ${chosenName} (${macRandom}).`);
+        }
+
+        function openClientPlayerWindow() {
+            window.open('index.html', '_blank', 'width=1280,height=720');
+        }
+
+        // ==========================================
+        // REAL-TIME BROADCAST SYNC LISTENER
+        // ==========================================
+        function broadcastSync(msg) {
+            if (syncChannel) {
+                try { syncChannel.postMessage(msg); } catch(e) {}
+            }
+        }
+
+        if (syncChannel) {
+            syncChannel.onmessage = (e) => {
+                const data = e.data;
+                if (!data) return;
+
+                // When client reports what they are watching:
+                if (data.type === 'HEARTBEAT') {
+                    const mac = (data.mac || '').toUpperCase();
+                    if (mac) {
+                        liveActivityMap[mac] = {
+                            isPlaying: data.isPlaying,
+                            channel: data.channel || 'Live TV',
+                            section: data.section || 'Live',
+                            iconUrl: data.iconUrl || '',
+                            quality: data.quality || 'HD',
+                            lastSeen: Date.now()
+                        };
+                        renderDevicesTable();
+                    }
+                } else if (data.type === 'CLIENT_PING') {
+                    // Client asking for its credentials / status
+                    const list = getManagedDevices();
+                    const dev = list.find(d => d.mac.toUpperCase() === (data.mac || '').toUpperCase() && d.key === data.key);
+                    const servers = getSavedServers();
+                    const srv = dev ? servers.find(s => s.id === dev.serverId) || servers[0] : null;
+
+                    broadcastSync({
+                        type: 'CLIENT_PONG',
+                        mac: data.mac,
+                        key: data.key,
+                        isRegistered: !!dev,
+                        status: dev ? dev.status : 'unregistered',
+                        expireDate: dev ? dev.expireDate : null,
+                        server: srv // sends server configuration silently to client
+                    });
+                }
+            };
+        }
+
+        // Instant cross-window storage event listener (triggers when client plays or pauses)
+        window.addEventListener('storage', (e) => {
+            if (!e.key || e.key.startsWith('wavepro_')) {
+                renderDevicesTable();
+            }
+        });
+
+        // Fast periodic sweep (every 1 second) to guarantee real-time monitoring
+        setInterval(() => {
+            renderDevicesTable();
+        }, 1000);
+
+        // On Load
+        window.addEventListener('DOMContentLoaded', () => {
+            populateServerDropdown();
+            renderDevicesTable();
+        });
+    </script>
+</body>
+</html>
