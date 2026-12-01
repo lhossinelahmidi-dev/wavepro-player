@@ -3412,13 +3412,22 @@
         }
         window.configureCloudProxy = configureCloudProxy;
 
+        function safeTimeoutSignal(ms) {
+            try {
+                if (typeof AbortSignal !== 'undefined' && typeof AbortSignal.timeout === 'function') {
+                    return AbortSignal.timeout(ms);
+                }
+            } catch(e) {}
+            return undefined;
+        }
+
         window._hasApiProxy = window.location.hostname.endsWith('.vercel.app') || window.location.hostname.endsWith('.netlify.app');
         window._apiProxyChecked = false;
         (function probeVercelApiProxy() {
             if (!window.location.protocol.startsWith('http')) return;
             const h = window.location.hostname;
             if (h === '127.0.0.1' || h === 'localhost' || h.endsWith('.github.io')) return;
-            _origFetch('/api/proxy?ping=1', { signal: AbortSignal.timeout ? AbortSignal.timeout(2500) : undefined })
+            _origFetch('/api/proxy?ping=1', { signal: safeTimeoutSignal(2500) })
                 .then(r => { if (r.ok) window._hasApiProxy = true; })
                 .catch(() => {})
                 .finally(() => { window._apiProxyChecked = true; });
@@ -3436,6 +3445,10 @@
             if (cloudProxy) {
                 return `${cloudProxy}/?url=`;
             }
+            // Fallback for static GitHub Pages / web browsers: use our deployed Vercel Edge Proxy
+            if (window.location.protocol.startsWith('http')) {
+                return 'https://wavepro-player.vercel.app/api/proxy?url=';
+            }
             return '';
         }
 
@@ -3445,8 +3458,8 @@
                 return _origFetch(url, options);
             }
 
-            // Do not double-proxy internal, same-origin, or relative asset requests
-            if (!/^https?:\/\//i.test(urlStr)) {
+            // Do not double-proxy internal, same-origin, already-proxied, or relative asset requests
+            if (!/^https?:\/\//i.test(urlStr) || urlStr.includes('/api/proxy?url=') || urlStr.includes('/proxy?url=')) {
                 return _origFetch(url, options);
             }
             try {
@@ -3455,14 +3468,27 @@
                 }
             } catch(e) {}
 
-            // 1. Local PC (/proxy) or Vercel Edge Proxy (/api/proxy) or Custom Cloudflare Worker
+            // 1. Local PC (/proxy), Vercel Edge Proxy (/api/proxy), or Custom Cloud Proxy
             const proxyPrefix = getBackendProxyPrefix();
-            if (proxyPrefix && !urlStr.startsWith(proxyPrefix)) {
+            if (proxyPrefix) {
                 const proxiedUrl = proxyPrefix + encodeURIComponent(urlStr);
-                try {
-                    const res = await _origFetch(proxiedUrl, _makeAttemptOptions(options, 22000));
-                    if (res.ok) return res;
-                } catch(e) {}
+                let lastErr = null;
+                for (let attempt = 0; attempt < 2; attempt++) {
+                    try {
+                        const res = await _origFetch(proxiedUrl, _makeAttemptOptions(options, 28000));
+                        if (res.ok) return res;
+                        // Retry once on transient 502/503/504 upstream hiccup
+                        if ((res.status === 502 || res.status === 503 || res.status === 504) && attempt === 0) {
+                            await new Promise(r => setTimeout(r, 600));
+                            continue;
+                        }
+                        return res;
+                    } catch(e) {
+                        lastErr = e;
+                        if (attempt === 0) await new Promise(r => setTimeout(r, 400));
+                    }
+                }
+                throw lastErr || new Error('Proxy connection timed out (check network or server)');
             }
 
             // 2. Android APK / file:/// protocol: native WebView handles CORS & mixed content directly!
@@ -3481,22 +3507,7 @@
                 return _origFetch(url, _makeAttemptOptions(options, 20000));
             }
 
-            // 3. Static HTTPS Web browser without backend proxy (e.g. GitHub Pages):
-            // Fast 5s check (direct HTTPS or auto-upgraded HTTPS), NEVER hang for minutes on dead public proxies!
-            if (window.location.protocol === 'http:' || urlStr.startsWith('https://')) {
-                try {
-                    const directRes = await _origFetch(url, _makeAttemptOptions(options, 8000));
-                    if (directRes.ok) return directRes;
-                } catch(e) {}
-            } else if (urlStr.startsWith('http://')) {
-                const httpsUpgraded = urlStr.replace(/^http:\/\//i, 'https://').replace(/:80(\/|$)/, '$1');
-                try {
-                    const upRes = await _origFetch(httpsUpgraded, _makeAttemptOptions(options, 5000));
-                    if (upRes.ok) return upRes;
-                } catch(e) {}
-            }
-
-            throw new Error('Blocked by browser HTTPS/CORS policy (needs /api/proxy on Vercel or Android APK)');
+            return _origFetch(url, options);
         };
 
         // ==========================================================================
@@ -5048,7 +5059,7 @@
                 btn.disabled = false;
                 btn.innerText = getTranslation('btn_save_connect') || 'SUBMIT';
                 closeAddPlaylistModal();
-                switchActiveServer(newSrv.id);
+                switchActiveServer(newSrv.id, true);
                 openLiveTv();
             }, 350);
         }
@@ -5114,7 +5125,7 @@
                 btn.disabled = false;
                 btn.innerText = getTranslation('btn_save_connect') || 'SUBMIT';
                 closeAddPlaylistModal();
-                switchActiveServer(newSrv.id);
+                switchActiveServer(newSrv.id, true);
                 openLiveTv();
             }, 350);
         }
@@ -5313,7 +5324,7 @@
         window.selectAndConnectPlaylist = selectAndConnectPlaylist;
         window.deletePlaylistConfirm = deletePlaylistConfirm;
 
-        function switchActiveServer(id) {
+        function switchActiveServer(id, skipCountsRefresh = false) {
             const servers = getSavedServers();
             servers.forEach(s => s.isActive = (s.id === id));
             localStorage.setItem(STORAGE_SERVERS, JSON.stringify(servers));
@@ -5332,8 +5343,10 @@
             renderSavedServersList();
             closeServerManager();
 
-            // Refresh section counts and load active section
-            refreshCategoryCounts();
+            // Avoid flooding strict IPTV panels when immediately navigating to Live TV
+            if (!skipCountsRefresh) {
+                refreshCategoryCounts();
+            }
 
             const playerSec = document.getElementById('streamPlayerSection');
             if (playerSec && playerSec.style.display !== 'none') {
@@ -5648,7 +5661,7 @@
             let stdData = null;
             let blockedByBrowser = false;
             try {
-                const res = await fetch(`${hostClean}/player_api.php?username=${u}&password=${p}&action=${action}`, { signal: AbortSignal.timeout(25000) });
+                const res = await fetch(`${hostClean}/player_api.php?username=${u}&password=${p}&action=${action}`, { signal: safeTimeoutSignal(25000) });
                 if (res.ok) stdData = await res.json();
             } catch(e) {
                 if (e && String(e.message).includes('HTTPS/CORS')) blockedByBrowser = true;
@@ -5657,7 +5670,7 @@
             let p0Data = null;
             if (!blockedByBrowser && (!Array.isArray(stdData) || stdData.length === 0)) {
                 try {
-                    const res0 = await fetch(`${hostClean}/player_api.php?username=${u}&password=${p}&action=${action}&parent_id=0`, { signal: AbortSignal.timeout(25000) });
+                    const res0 = await fetch(`${hostClean}/player_api.php?username=${u}&password=${p}&action=${action}&parent_id=0`, { signal: safeTimeoutSignal(25000) });
                     if (res0.ok) p0Data = await res0.json();
                 } catch(e) {}
             }
@@ -6009,7 +6022,7 @@
                     try {
                         const streamAction = (sec === 'live') ? 'get_live_streams' : (sec === 'vod' ? 'get_vod_streams' : 'get_series');
                         const streamApiUrl = `${hostClean}/player_api.php?username=${encodeURIComponent(srv.user)}&password=${encodeURIComponent(srv.pass)}&action=${streamAction}`;
-                        const res = await fetch(streamApiUrl, { signal: AbortSignal.timeout(35000) });
+                        const res = await fetch(streamApiUrl, { signal: safeTimeoutSignal(35000) });
                         if (res.ok) {
                             const data = await res.json();
                             if (Array.isArray(data) && data.length > 0) {
@@ -6047,7 +6060,7 @@
                     );
                     for (const m3uUrl of m3uCandidates) {
                         try {
-                            const res = await fetch(m3uUrl, { signal: AbortSignal.timeout(45000) });
+                            const res = await fetch(m3uUrl, { signal: safeTimeoutSignal(45000) });
                             if (res.ok) {
                                 const text = await res.text();
                                 const channels = parseM3uSimple(text);
@@ -6091,7 +6104,7 @@
             } else if (srv.type === 'm3u' || srv.url) {
                 container.innerHTML = '<div style="padding: 14px; text-align: center; color: var(--text-muted);">Downloading M3U playlist (large file, please wait)...</div>';
                 try {
-                    const res = await fetch(srv.url, { signal: AbortSignal.timeout(90000) });
+                    const res = await fetch(srv.url, { signal: safeTimeoutSignal(90000) });
                     const text = await res.text();
                     const channels = parseM3uSimple(text);
                     if (channels.length > 0) {
@@ -6232,12 +6245,16 @@
             }
 
             if (srv.type === 'xtream' || (srv.host && srv.user && srv.pass)) {
-                const hostClean = (srv.host || '').replace(/\/+$/, '');
+                let hostClean = (srv.host || '').replace(/\/+$/, '');
+                if (hostClean && !/^https?:\/\//i.test(hostClean)) hostClean = 'http://' + hostClean;
                 const action = (currentSection === 'live') ? 'get_live_streams' : (currentSection === 'vod') ? 'get_vod_streams' : 'get_series';
                 const apiUrl = `${hostClean}/player_api.php?username=${encodeURIComponent(srv.user)}&password=${encodeURIComponent(srv.pass)}&action=${action}&category_id=${encodeURIComponent(catId)}`;
 
                 try {
-                    const res = await fetch(apiUrl, { signal: AbortSignal.timeout(30000) });
+                    const res = await fetch(apiUrl, { signal: safeTimeoutSignal(30000) });
+                    if (!res.ok) {
+                        throw new Error(`Server returned HTTP ${res.status}`);
+                    }
                     const data = await res.json();
                     if (Array.isArray(data) && data.length > 0) {
                         if (catObj) catObj.raw_channels = data;
@@ -6252,7 +6269,15 @@
                         container.innerHTML = `<div style="padding: 20px; text-align: center; color: var(--text-muted); font-size: 0.82rem;">No items in this category.</div>`;
                     }
                 } catch (err) {
-                    container.innerHTML = `<div style="padding: 20px; text-align: center; color: #ef4444; font-size: 0.82rem;">Failed loading streams: ${err.message}</div>`;
+                    container.innerHTML = `
+                        <div style="padding: 20px; text-align: center; color: #f59e0b; font-size: 0.82rem; line-height: 1.5;">
+                            <div>⚠️ Could not load this category right now.</div>
+                            <div style="font-size: 0.72rem; color: var(--text-muted); margin-top: 4px;">${escapeHtml(err.message)}</div>
+                            <button class="btn-action-sm" style="margin-top: 10px; background: var(--accent-blue);" onclick="selectCategory('${escapeHtml(String(catId))}', '${escapeHtml(String(catName || ''))}')">
+                                🔄 Retry Category
+                            </button>
+                        </div>
+                    `;
                 }
             } else if (srv.type === 'm3u' || srv.type === 'file') {
                 const catObj = (categoriesData[currentSection] || []).find(c => c.category_id === catId);

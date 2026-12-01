@@ -27,28 +27,44 @@ export default async function handler(request) {
     });
   }
 
-  const target = reqUrl.searchParams.get('url');
-  if (!target) {
+  const rawTarget = reqUrl.searchParams.get('url');
+  if (!rawTarget) {
     return new Response('WavePro Proxy Ready', {
       status: 200,
       headers: { 'Access-Control-Allow-Origin': '*', 'Content-Type': 'text/plain' },
     });
   }
 
+  // Clean redundant :80 on http:// or :443 on https:// so strict panels/CDNs accept Host header cleanly
+  const target = rawTarget
+    .replace(/^(http:\/\/[^\/:]+):80(\/|$)/i, '$1$2')
+    .replace(/^(https:\/\/[^\/:]+):443(\/|$)/i, '$1$2');
+
   const forwardHeaders = new Headers();
   forwardHeaders.set(
     'User-Agent',
     'IPTVSmartersPro/3.0.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko)'
   );
+  forwardHeaders.set('Accept', '*/*');
   const range = request.headers.get('Range');
   if (range) forwardHeaders.set('Range', range);
 
   try {
-    const upstream = await fetch(target, {
-      method: request.method,
-      headers: forwardHeaders,
-      redirect: 'follow',
-    });
+    let upstream;
+    try {
+      upstream = await fetch(target, {
+        method: request.method,
+        headers: forwardHeaders,
+        redirect: 'follow',
+      });
+    } catch (firstErr) {
+      // Quick retry once on transient upstream connection glitch
+      upstream = await fetch(target, {
+        method: request.method,
+        headers: forwardHeaders,
+        redirect: 'follow',
+      });
+    }
 
     const contentType = upstream.headers.get('Content-Type') || 'application/octet-stream';
     const respHeaders = new Headers();
