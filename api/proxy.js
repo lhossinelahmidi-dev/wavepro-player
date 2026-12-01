@@ -43,10 +43,11 @@ export default async function handler(request) {
   const forwardHeaders = new Headers();
   forwardHeaders.set(
     'User-Agent',
-    'IPTVSmartersPro/3.0.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko)'
+    'IBOPlayer/3.4 (Linux; Android 11)'
   );
   forwardHeaders.set('Accept', '*/*');
-  const range = request.headers.get('Range');
+  const isPlaylistOrApi = /\.(m3u8?|php)($|\?)/i.test(target);
+  const range = !isPlaylistOrApi ? request.headers.get('Range') : null;
   if (range) forwardHeaders.set('Range', range);
 
   try {
@@ -78,14 +79,17 @@ export default async function handler(request) {
     if (acceptRanges) respHeaders.set('Accept-Ranges', acceptRanges);
     if (contentRange) respHeaders.set('Content-Range', contentRange);
 
-    // Rewrite relative & absolute URLs inside M3U8 playlists so video chunks also route through /api/proxy
+    // Rewrite relative & absolute URLs inside M3U8 playlists against finalUrl (post-redirect!)
+    const finalUrl = upstream.url || target;
     const isM3u8 =
       contentType.toLowerCase().includes('mpegurl') ||
+      finalUrl.toLowerCase().split('?')[0].endsWith('.m3u8') ||
       target.toLowerCase().split('?')[0].endsWith('.m3u8');
 
     if (isM3u8) {
       const text = await upstream.text();
-      const baseTarget = target.substring(0, target.lastIndexOf('/') + 1);
+      const baseTarget = finalUrl.substring(0, finalUrl.lastIndexOf('/') + 1);
+      const proxyBase = `${reqUrl.origin}/api/proxy?url=`;
       const rewritten = text
         .split(/\r?\n/)
         .map((line) => {
@@ -95,7 +99,7 @@ export default async function handler(request) {
               const abs = /^https?:\/\//i.test(trimmed)
                 ? trimmed
                 : new URL(trimmed, baseTarget).toString();
-              return `/api/proxy?url=${encodeURIComponent(abs)}`;
+              return `${proxyBase}${encodeURIComponent(abs)}`;
             } catch {
               return line;
             }
@@ -104,7 +108,7 @@ export default async function handler(request) {
             return trimmed.replace(/URI="([^"]+)"/g, (_, k) => {
               try {
                 const abs = /^https?:\/\//i.test(k) ? k : new URL(k, baseTarget).toString();
-                return `URI="/api/proxy?url=${encodeURIComponent(abs)}"`;
+                return `URI="${proxyBase}${encodeURIComponent(abs)}"`;
               } catch {
                 return `URI="${k}"`;
               }

@@ -2953,7 +2953,7 @@
 
             <!-- 3. Video Player Stage -->
             <section class="col-player" ondblclick="toggleFullscreen()">
-                <video id="videoScreen" autoplay playsinline controls></video>
+                <video id="videoScreen" autoplay playsinline webkit-playsinline controls></video>
 
                 <!-- In-Player Alert / Notice Banner (Non-blocking, auto-dismissing) -->
                 <div id="playerNoticeBox" style="display: none; position: absolute; top: 20px; left: 50%; transform: translateX(-50%); background: rgba(15, 23, 42, 0.95); border: 1px solid #38bdf8; border-radius: 12px; padding: 12px 24px; color: #fff; font-size: 0.9rem; font-weight: 600; box-shadow: 0 10px 35px rgba(0,0,0,0.6); z-index: 100; align-items: center; gap: 10px; backdrop-filter: blur(8px); text-align: center; max-width: 90%;">
@@ -3490,7 +3490,13 @@
                 if (nodeFallbackPrefix && (!lastRes || [403, 500, 502, 503, 504].includes(lastRes.status))) {
                     try {
                         const nodeRes = await _origFetch(nodeFallbackPrefix + encodeURIComponent(urlStr), _makeAttemptOptions(options, 25000));
-                        if (nodeRes.ok) return nodeRes;
+                        if (nodeRes.ok) {
+                            try {
+                                window._preferNodeProxyHosts = window._preferNodeProxyHosts || {};
+                                window._preferNodeProxyHosts[new URL(urlStr).hostname] = true;
+                            } catch(e) {}
+                            return nodeRes;
+                        }
                         return nodeRes;
                     } catch(e2) {
                         lastErr = e2;
@@ -6407,7 +6413,54 @@
 
         function getMediaIcon(item) {
             if (!item) return '';
-            return item.stream_icon || item.cover_big || item.movie_image || item.cover || item.poster || item.logo || item.icon || '';
+            let raw = (item.stream_icon || item.cover_big || item.movie_image || item.cover || item.poster || item.logo || item.icon || '').trim();
+            if (!raw) return '';
+
+            // Resolve relative icon URLs against active server host
+            if (!/^https?:\/\//i.test(raw) && !raw.startsWith('data:') && !raw.startsWith('blob:')) {
+                try {
+                    const srv = getActiveServer();
+                    const base = (srv && srv.host) ? srv.host.replace(/\/+$/, '') : '';
+                    if (base) raw = base + '/' + raw.replace(/^\/+/, '');
+                } catch(e) {}
+            }
+
+            // On HTTPS sites (Vercel / GitHub Pages) or localhost, proxy HTTP logos so Safari/Chrome don't block Mixed Content!
+            const proxyPrefix = (typeof getBackendProxyPrefix === 'function') ? getBackendProxyPrefix() : '';
+            if (proxyPrefix && raw.startsWith('http://') && window.location.protocol !== 'file:') {
+                return proxyPrefix + encodeURIComponent(raw);
+            }
+            if (proxyPrefix === '/proxy?url=' && /^https?:\/\//i.test(raw)) {
+                return proxyPrefix + encodeURIComponent(raw);
+            }
+            return raw;
+        }
+
+        function getChannelBrandBadge(title, initials) {
+            const u = (title || '').toUpperCase();
+            let bg = 'linear-gradient(135deg, rgba(37, 99, 235, 0.25), rgba(14, 165, 233, 0.18))';
+            let fg = '#60a5fa';
+            let label = initials;
+
+            if (u.includes('BEIN')) { bg = 'linear-gradient(135deg, #5b21b6, #7c3aed)'; fg = '#ffffff'; label = 'beIN'; }
+            else if (u.includes('NPO')) { bg = 'linear-gradient(135deg, #ea580c, #f97316)'; fg = '#ffffff'; label = u.includes('1') ? 'NPO1' : (u.includes('2') ? 'NPO2' : (u.includes('3') ? 'NPO3' : 'NPO')); }
+            else if (u.includes('CANAL')) { bg = 'linear-gradient(135deg, #0f172a, #334155)'; fg = '#ffffff'; label = 'C+'; }
+            else if (u.includes('DAZN')) { bg = 'linear-gradient(135deg, #18181b, #27272a)'; fg = '#facc15'; label = 'DAZN'; }
+            else if (u.includes('ESPN')) { bg = 'linear-gradient(135deg, #b91c1c, #dc2626)'; fg = '#ffffff'; label = 'ESPN'; }
+            else if (u.includes('ZIGGO')) { bg = 'linear-gradient(135deg, #c2410c, #ea580c)'; fg = '#ffffff'; label = 'ZIG'; }
+            else if (u.includes('SKY')) { bg = 'linear-gradient(135deg, #0369a1, #0284c7)'; fg = '#ffffff'; label = 'SKY'; }
+            else if (u.includes('RTL')) { bg = 'linear-gradient(135deg, #1d4ed8, #dc2626)'; fg = '#ffffff'; label = 'RTL'; }
+            else if (u.includes('MBC')) { bg = 'linear-gradient(135deg, #0f766e, #14b8a6)'; fg = '#ffffff'; label = 'MBC'; }
+            else if (u.includes('JAZEERA')) { bg = 'linear-gradient(135deg, #b45309, #f59e0b)'; fg = '#ffffff'; label = 'AJA'; }
+            else if (u.includes('ARRYADIA') || u.includes('ARIADIA')) { bg = 'linear-gradient(135deg, #15803d, #dc2626)'; fg = '#ffffff'; label = 'ARY'; }
+            else if (u.includes('2M')) { bg = 'linear-gradient(135deg, #b91c1c, #ef4444)'; fg = '#ffffff'; label = '2M'; }
+            else if (u.includes('AOULA') || u.includes('AL OULA')) { bg = 'linear-gradient(135deg, #1d4ed8, #3b82f6)'; fg = '#ffffff'; label = '1'; }
+            else if (u.includes('TF1')) { bg = 'linear-gradient(135deg, #1e3a8a, #dc2626)'; fg = '#ffffff'; label = 'TF1'; }
+            else if (u.includes('RMC')) { bg = 'linear-gradient(135deg, #b91c1c, #1d4ed8)'; fg = '#ffffff'; label = 'RMC'; }
+            else if (u.includes('EUROSPORT')) { bg = 'linear-gradient(135deg, #1e3a8a, #2563eb)'; fg = '#ffffff'; label = 'ESP'; }
+            else if (u.includes('SSC')) { bg = 'linear-gradient(135deg, #047857, #10b981)'; fg = '#ffffff'; label = 'SSC'; }
+
+            return { bg, fg, label };
         }
 
         function detectQualityBadge(name) {
@@ -6463,19 +6516,21 @@
                 const iconUrl = getMediaIcon(item);
                 const quality = detectQualityBadge(title);
                 const initials = getChannelInitials(title);
+                const brand = getChannelBrandBadge(title, initials);
+                const fallbackStyle = `background: ${brand.bg}; color: ${brand.fg};`;
 
                 let iconHtml = '';
                 if (iconUrl) {
                     iconHtml = `
                         <div class="media-icon-wrapper ${isPortrait ? 'portrait' : ''}">
-                            <img class="media-icon-img" src="${escapeHtml(iconUrl)}" loading="lazy" alt="" onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';">
-                            <div class="media-icon-fallback" style="display: none;">${escapeHtml(initials)}</div>
+                            <img class="media-icon-img" src="${escapeHtml(iconUrl)}" referrerpolicy="no-referrer" loading="lazy" alt="" onerror="this.style.display='none'; this.nextElementSibling.style.display='flex';">
+                            <div class="media-icon-fallback" style="display: none; ${fallbackStyle}">${escapeHtml(brand.label)}</div>
                         </div>
                     `;
                 } else {
                     iconHtml = `
                         <div class="media-icon-wrapper ${isPortrait ? 'portrait' : ''}">
-                            <div class="media-icon-fallback">${escapeHtml(initials)}</div>
+                            <div class="media-icon-fallback" style="${fallbackStyle}">${escapeHtml(brand.label)}</div>
                         </div>
                     `;
                 }
@@ -6543,11 +6598,18 @@
             if (playerNoticeTimeout) clearTimeout(playerNoticeTimeout);
         }
 
-        function getProxiedStreamUrl(rawUrl) {
+        function getProxiedStreamUrl(rawUrl, forceNode = false) {
             if (!rawUrl) return '';
-            if (rawUrl.startsWith('/proxy') || rawUrl.includes('/proxy?url=')) return rawUrl;
-            const proxyPrefix = (typeof getBackendProxyPrefix === 'function') ? getBackendProxyPrefix() : '';
+            if (rawUrl.startsWith('/proxy') || rawUrl.includes('/proxy?url=') || rawUrl.includes('/api/node-proxy?url=')) return rawUrl;
+            let proxyPrefix = (typeof getBackendProxyPrefix === 'function') ? getBackendProxyPrefix() : '';
             if (proxyPrefix) {
+                let useNode = forceNode;
+                if (!useNode && window._preferNodeProxyHosts) {
+                    try { useNode = !!window._preferNodeProxyHosts[new URL(rawUrl).hostname]; } catch(e) {}
+                }
+                if (useNode && proxyPrefix.includes('/api/proxy?url=')) {
+                    proxyPrefix = proxyPrefix.replace('/api/proxy?url=', '/api/node-proxy?url=');
+                }
                 return `${proxyPrefix}${encodeURIComponent(rawUrl)}`;
             }
             return rawUrl;
@@ -6574,10 +6636,35 @@
         let isUserStreaming = false;
         let playWatchdogTimer = null;
 
-                // Helper: Play HLS stream via hls.js or native video (with weak-WiFi deep buffering & auto-recovery)
+                // Helper: Play HLS stream via native Apple Safari HLS (iOS 4K/HEVC ready) or hls.js
         function playHlsStream(hlsStreamUrl, onSuccess, onError) {
             const video = document.getElementById('videoScreen');
             const weakWifi = (typeof isWeakWifiActive === 'function') ? isWeakWifiActive() : true;
+            const isApple = /iPad|iPhone|iPod/.test(navigator.userAgent) ||
+                            (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1) ||
+                            (/Safari/.test(navigator.userAgent) && !/Chrome|CriOS|FxiOS|EdgiOS/.test(navigator.userAgent));
+            const canPlayNativeHls = !!(video && video.canPlayType &&
+                (video.canPlayType('application/vnd.apple.mpegurl') || video.canPlayType('application/x-mpegURL')));
+
+            // On Apple iOS / Safari, ALWAYS use native hardware HLS first (handles 4K/HEVC/AC3 that ManagedMediaSource hls.js drops!)
+            if (isApple && canPlayNativeHls) {
+                video.playbackRate = 1.0;
+                video.src = hlsStreamUrl;
+                video.load();
+                const p = video.play();
+                if (p !== undefined) {
+                    p.catch(err => {
+                        if (err && (err.name === 'NotAllowedError' || (err.message && err.message.includes('interact')))) {
+                            video.muted = true;
+                            video.play().catch(e => {});
+                            return;
+                        }
+                        onError(err);
+                    });
+                }
+                return;
+            }
+
             if (window.Hls && window.Hls.isSupported()) {
                 try {
                     video.playbackRate = 1.0;
@@ -6808,7 +6895,35 @@
                 }
             };
 
+            let triedNodeProxy = false;
+            const canTryNodeFallback = () => {
+                const p = (typeof getBackendProxyPrefix === 'function') ? getBackendProxyPrefix() : '';
+                return !triedNodeProxy && p.includes('/api/proxy?url=') && !streamUrl.includes('/api/node-proxy?url=');
+            };
+
             const onPlayError = (err) => {
+                // Before reporting offline, auto-retry via Node.js TCP socket proxy (/api/node-proxy) if Edge proxy failed
+                if (canTryNodeFallback()) {
+                    triedNodeProxy = true;
+                    const nodeStreamUrl = getProxiedStreamUrl(rawStreamUrl, true);
+                    console.log('[WavePro] Retrying video via Node.js TCP proxy:', nodeStreamUrl);
+                    const spTxt = document.getElementById('spinnerText');
+                    const sp = document.getElementById('playerSpinner');
+                    if (spTxt) spTxt.innerText = 'Switching stream relay...';
+                    if (sp) sp.style.display = 'flex';
+                    stopAllPlayers();
+                    if (streamFormat === 'hls' || rawStreamUrl.includes('.m3u8')) {
+                        playHlsStream(nodeStreamUrl, onPlaySuccess, finalOnPlayError);
+                    } else if (video) {
+                        video.src = nodeStreamUrl;
+                        video.play().catch(e => finalOnPlayError(e));
+                    }
+                    return;
+                }
+                finalOnPlayError(err);
+            };
+
+            const finalOnPlayError = (err) => {
                 if (playWatchdogTimer) {
                     clearTimeout(playWatchdogTimer);
                     playWatchdogTimer = null;
@@ -6825,13 +6940,11 @@
                         // Still actively downloading on weak WiFi: give 15 more seconds
                         playWatchdogTimer = setTimeout(() => {
                             if (video && (video.paused || video.readyState < 2)) {
-                                if (spinner) spinner.style.display = 'none';
-                                showPlayerNotice(getTranslation('offline_warning'), 5000);
+                                onPlayError('Stream watchdog timeout');
                             }
                         }, 15000);
                     } else {
-                        if (spinner) spinner.style.display = 'none';
-                        showPlayerNotice(getTranslation('offline_warning'), 5000);
+                        onPlayError('Stream watchdog timeout');
                     }
                 }
             }, 25000);

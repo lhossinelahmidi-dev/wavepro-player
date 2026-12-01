@@ -28,7 +28,8 @@ function fetchWithRedirects(targetUrl, userAgent, rangeHeader, redirectsLeft = 5
         'Connection': 'close',
       },
     };
-    if (rangeHeader) {
+    const isPlaylistOrApi = /\.(m3u8?|php)($|\?)/i.test(targetUrl);
+    if (rangeHeader && !isPlaylistOrApi) {
       options.headers['Range'] = rangeHeader;
     }
 
@@ -44,7 +45,7 @@ function fetchWithRedirects(targetUrl, userAgent, rangeHeader, redirectsLeft = 5
         }
         return resolve(fetchWithRedirects(nextUrl, userAgent, rangeHeader, redirectsLeft - 1));
       }
-      resolve(upstreamRes);
+      resolve({ res: upstreamRes, finalUrl: targetUrl });
     });
 
     req.on('timeout', () => {
@@ -68,7 +69,11 @@ module.exports = async function handler(req, res) {
     return res.end();
   }
 
-  const reqUrl = new URL(req.url, `https://${req.headers.host || 'localhost'}`);
+  const hostHeader = req.headers.host || 'wavepro-player.vercel.app';
+  const protoHeader = (req.headers['x-forwarded-proto'] || 'https').split(',')[0].trim();
+  const originBase = `${protoHeader}://${hostHeader}`;
+  const reqUrl = new URL(req.url, originBase);
+
   if (reqUrl.searchParams.get('ping') === '1') {
     res.setHeader('Content-Type', 'application/json');
     return res.end(JSON.stringify({ ok: true, engine: 'wavepro-vercel-node' }));
@@ -91,15 +96,18 @@ module.exports = async function handler(req, res) {
   ];
 
   let upstreamRes = null;
+  let finalUrl = target;
   let lastErr = null;
   const rangeHeader = req.headers['range'] || req.headers['Range'] || '';
 
   for (const ua of userAgents) {
     try {
-      const candidate = await fetchWithRedirects(target, ua, rangeHeader, 5);
+      const out = await fetchWithRedirects(target, ua, rangeHeader, 5);
+      const candidate = out.res;
       const status = candidate.statusCode || 200;
       if (status < 400 || (status >= 400 && status !== 403 && status !== 502 && status !== 503)) {
         upstreamRes = candidate;
+        finalUrl = out.finalUrl || target;
         break;
       }
       lastErr = new Error(`Upstream HTTP ${status}`);
@@ -124,6 +132,7 @@ module.exports = async function handler(req, res) {
 
   const isM3u8 =
     contentType.toLowerCase().includes('mpegurl') ||
+    finalUrl.toLowerCase().split('?')[0].endsWith('.m3u8') ||
     target.toLowerCase().split('?')[0].endsWith('.m3u8');
 
   if (isM3u8) {
@@ -131,7 +140,8 @@ module.exports = async function handler(req, res) {
     upstreamRes.on('data', (c) => chunks.push(c));
     upstreamRes.on('end', () => {
       const text = Buffer.concat(chunks).toString('utf8');
-      const baseTarget = target.substring(0, target.lastIndexOf('/') + 1);
+      const baseTarget = finalUrl.substring(0, finalUrl.lastIndexOf('/') + 1);
+      const proxyBase = `${originBase}/api/node-proxy?url=`;
       const rewritten = text
         .split(/\r?\n/)
         .map((line) => {
@@ -139,7 +149,7 @@ module.exports = async function handler(req, res) {
           if (trimmed && !trimmed.startsWith('#')) {
             try {
               const abs = /^https?:\/\//i.test(trimmed) ? trimmed : new URL(trimmed, baseTarget).toString();
-              return `/api/proxy?url=${encodeURIComponent(abs)}`;
+              return `${proxyBase}${encodeURIComponent(abs)}`;
             } catch {
               return line;
             }
@@ -148,7 +158,7 @@ module.exports = async function handler(req, res) {
             return trimmed.replace(/URI="([^"]+)"/g, (_, k) => {
               try {
                 const abs = /^https?:\/\//i.test(k) ? k : new URL(k, baseTarget).toString();
-                return `URI="/api/proxy?url=${encodeURIComponent(abs)}"`;
+                return `URI="${proxyBase}${encodeURIComponent(abs)}"`;
               } catch {
                 return `URI="${k}"`;
               }
