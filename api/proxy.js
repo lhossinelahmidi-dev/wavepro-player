@@ -51,13 +51,16 @@ export default async function handler(request) {
     });
 
     const contentType = upstream.headers.get('Content-Type') || 'application/octet-stream';
-    const respHeaders = new Headers(upstream.headers);
+    const respHeaders = new Headers();
+    respHeaders.set('Content-Type', contentType);
     respHeaders.set('Access-Control-Allow-Origin', '*');
     respHeaders.set('Access-Control-Allow-Methods', 'GET, POST, HEAD, OPTIONS');
     respHeaders.set('Access-Control-Allow-Headers', '*');
     respHeaders.set('Cache-Control', 'no-store');
-    respHeaders.delete('Content-Security-Policy');
-    respHeaders.delete('X-Frame-Options');
+    const acceptRanges = upstream.headers.get('Accept-Ranges');
+    const contentRange = upstream.headers.get('Content-Range');
+    if (acceptRanges) respHeaders.set('Accept-Ranges', acceptRanges);
+    if (contentRange) respHeaders.set('Content-Range', contentRange);
 
     // Rewrite relative & absolute URLs inside M3U8 playlists so video chunks also route through /api/proxy
     const isM3u8 =
@@ -72,15 +75,23 @@ export default async function handler(request) {
         .map((line) => {
           const trimmed = line.trim();
           if (trimmed && !trimmed.startsWith('#')) {
-            const abs = /^https?:\/\//i.test(trimmed)
-              ? trimmed
-              : new URL(trimmed, baseTarget).toString();
-            return `/api/proxy?url=${encodeURIComponent(abs)}`;
+            try {
+              const abs = /^https?:\/\//i.test(trimmed)
+                ? trimmed
+                : new URL(trimmed, baseTarget).toString();
+              return `/api/proxy?url=${encodeURIComponent(abs)}`;
+            } catch {
+              return line;
+            }
           }
           if (trimmed.startsWith('#EXT-X-KEY:') && trimmed.includes('URI="')) {
             return trimmed.replace(/URI="([^"]+)"/g, (_, k) => {
-              const abs = /^https?:\/\//i.test(k) ? k : new URL(k, baseTarget).toString();
-              return `URI="/api/proxy?url=${encodeURIComponent(abs)}"`;
+              try {
+                const abs = /^https?:\/\//i.test(k) ? k : new URL(k, baseTarget).toString();
+                return `URI="/api/proxy?url=${encodeURIComponent(abs)}"`;
+              } catch {
+                return `URI="${k}"`;
+              }
             });
           }
           return line;
@@ -88,7 +99,6 @@ export default async function handler(request) {
         .join('\n');
 
       respHeaders.set('Content-Type', 'application/vnd.apple.mpegurl');
-      respHeaders.delete('Content-Length');
       return new Response(rewritten, { status: upstream.status, headers: respHeaders });
     }
 
