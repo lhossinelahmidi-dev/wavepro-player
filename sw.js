@@ -1,4 +1,4 @@
-const CACHE_NAME = 'wavepro-v2.4';
+const CACHE_NAME = 'wavepro-v2.5';
 const STATIC_ASSETS = [
     './index.html',
     './manifest.json',
@@ -30,12 +30,23 @@ self.addEventListener('activate', (e) => {
 });
 
 self.addEventListener('fetch', (e) => {
-    // Only cache static files, never IPTV streams or proxies
+    // Only cache static files, never IPTV streams, API calls, or proxies
     const url = e.request.url;
-    if (url.includes('/proxy') || url.includes('.m3u') || url.includes('.ts') || url.includes('.m3u8')) {
+    if (e.request.method !== 'GET' || url.includes('/proxy') || url.includes('player_api.php') || url.includes('get.php') || url.includes('.m3u') || url.includes('.ts') || url.includes('.m3u8') || url.includes('.mp4') || url.includes('.mkv')) {
         return;
     }
+    // Stale-while-revalidate: Instant load even on slow/weak WiFi while updating in background
     e.respondWith(
-        fetch(e.request).catch(() => caches.match(e.request))
+        caches.open(CACHE_NAME).then((cache) => {
+            return cache.match(e.request).then((cachedRes) => {
+                const fetchPromise = fetch(e.request).then((networkRes) => {
+                    if (networkRes && networkRes.status === 200) {
+                        cache.put(e.request, networkRes.clone());
+                    }
+                    return networkRes;
+                }).catch(() => cachedRes);
+                return cachedRes || fetchPromise;
+            });
+        })
     );
 });

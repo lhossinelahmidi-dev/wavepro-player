@@ -18,7 +18,7 @@
     <link rel="shortcut icon" href="assets/wavepro-favicon-symbol.jpg">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
     <!-- Local high-performance players for offline and instant startup -->
     <script src="mpegts.js"></script>
     <script src="hls.min.js"></script>
@@ -2630,7 +2630,33 @@
             .ibo-pl-manager-card {
                 max-height: 92% !important;
                 overflow-y: auto;
-                padding: 16px 20px !important;
+                padding: 12px 18px !important;
+            }
+
+            .ibo-settings-modal-header {
+                margin-bottom: 10px !important;
+                padding-bottom: 8px !important;
+            }
+
+            .ibo-settings-options-list {
+                gap: 8px !important;
+            }
+
+            .ibo-settings-card-btn {
+                padding: 8px 12px !important;
+            }
+
+            .ibo-settings-card-icon {
+                width: 34px !important;
+                height: 34px !important;
+            }
+
+            .ibo-settings-card-title {
+                font-size: 0.88rem !important;
+            }
+
+            .ibo-settings-card-desc {
+                font-size: 0.72rem !important;
             }
         }
 
@@ -3157,6 +3183,25 @@
                     </div>
                     <div class="ibo-settings-card-arrow">&#10148;</div>
                 </button>
+
+                <!-- 4. WEAK WIFI / NETWORK OPTIMIZER -->
+                <button type="button" class="ibo-settings-card-btn" id="btnOptEcoWifi" onclick="cycleWifiMode()" tabindex="4">
+                    <div class="ibo-settings-card-icon" style="background: linear-gradient(135deg, rgba(16, 185, 129, 0.25), rgba(56, 189, 248, 0.15)); color: #10b981;">
+                        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                            <path d="M5 12.55a11 11 0 0 1 14.08 0"></path>
+                            <path d="M1.42 9a16 16 0 0 1 21.16 0"></path>
+                            <path d="M8.53 16.11a6 6 0 0 1 6.95 0"></path>
+                            <line x1="12" y1="20" x2="12.01" y2="20"></line>
+                        </svg>
+                    </div>
+                    <div class="ibo-settings-card-content">
+                        <div class="ibo-settings-card-title" data-i18n="settings_wifi_title">WiFi &amp; Buffer Mode</div>
+                        <div class="ibo-settings-card-desc" data-i18n="settings_wifi_desc">Optimize playback stability for slow or weak WiFi</div>
+                    </div>
+                    <div class="ibo-settings-card-badge" id="currentWifiBadge" style="margin-left: auto; padding: 4px 12px; border-radius: 8px; background: rgba(16, 185, 129, 0.15); border: 1px solid rgba(16, 185, 129, 0.35); font-size: 0.78rem; font-weight: 700; color: #10b981; white-space: nowrap;">
+                        <span>⚡ Auto (Weak WiFi Ready)</span>
+                    </div>
+                </button>
             </div>
         </div>
     </div>
@@ -3268,8 +3313,22 @@
 
     <script>
 
-        // Global Fetch Proxy Interceptor for zero-CORS IPTV streaming
+        // Global Fetch Proxy Interceptor for zero-CORS IPTV streaming & weak-WiFi resilience
         const _origFetch = window.fetch;
+        function _makeAttemptOptions(options, timeoutMs = 20000) {
+            const copy = Object.assign({}, options);
+            try {
+                if (typeof AbortSignal !== 'undefined' && AbortSignal.timeout) {
+                    copy.signal = AbortSignal.timeout(timeoutMs);
+                } else {
+                    delete copy.signal;
+                }
+            } catch(e) {
+                delete copy.signal;
+            }
+            return copy;
+        }
+
         window.fetch = async function(url, options = {}) {
             const urlStr = typeof url === 'string' ? url : (url && url.url ? url.url : '');
             if (!urlStr || urlStr.startsWith('data:') || urlStr.startsWith('blob:')) {
@@ -3288,31 +3347,154 @@
             }
 
             // 2. Android APK / file:/// protocol: native WebView handles CORS & mixed content directly!
+            // Retry once automatically if slow WiFi drops first handshake
             if (window.location.protocol === 'file:') {
-                return _origFetch(url, options);
+                try {
+                    const r1 = await _origFetch(url, options);
+                    if (r1.ok) return r1;
+                } catch(e) {}
+                return _origFetch(url, _makeAttemptOptions(options, 30000));
             }
 
             // 3. Web browser on HTTPS (e.g. GitHub Pages https://):
             // If target is HTTP, direct fetch triggers Mixed Content error in HTTPS browsers.
             if (window.location.protocol === 'http:' || urlStr.startsWith('https:')) {
                 try {
-                    const directRes = await _origFetch(url, options);
+                    const directRes = await _origFetch(url, _makeAttemptOptions(options, 15000));
                     if (directRes.ok) return directRes;
                 } catch(e) {}
             }
 
-            // 4. Try robust CORS proxies for Web (supports HTTP IPTV servers on HTTPS sites)
-            try {
-                const pRes = await _origFetch(`https://cors.eu.org/${urlStr}`, options);
-                if (pRes.ok) return pRes;
-            } catch(e) {}
-
-            try {
-                const pRes2 = await _origFetch(`https://corsproxy.io/?${encodeURIComponent(urlStr)}`, options);
-                if (pRes2.ok) return pRes2;
-            } catch(e) {}
+            // 4. Try robust CORS proxies for Web with fresh per-proxy timeouts
+            const webProxies = [
+                `https://cors.eu.org/${urlStr}`,
+                `https://corsproxy.io/?${encodeURIComponent(urlStr)}`,
+                `https://api.allorigins.win/raw?url=${encodeURIComponent(urlStr)}`
+            ];
+            for (const pUrl of webProxies) {
+                try {
+                    const pRes = await _origFetch(pUrl, _makeAttemptOptions(options, 22000));
+                    if (pRes.ok) return pRes;
+                } catch(e) {}
+            }
 
             return _origFetch(url, options);
+        };
+
+        // ==========================================================================
+        // WEAK WIFI / ECO STREAMING & INDEXEDDB CACHE ENGINE
+        // ==========================================================================
+        const STORAGE_WIFI_MODE = 'wavepro_wifi_mode_v1'; // 'auto' | 'eco' | 'fast'
+
+        function getWifiMode() {
+            return localStorage.getItem(STORAGE_WIFI_MODE) || 'auto';
+        }
+
+        function isWeakWifiActive() {
+            const mode = getWifiMode();
+            if (mode === 'eco') return true;
+            if (mode === 'fast') return false;
+            // Auto-detect slow network via Network Information API if available
+            try {
+                const conn = navigator.connection || navigator.mozConnection || navigator.webkitConnection;
+                if (conn) {
+                    if (conn.saveData) return true;
+                    if (conn.effectiveType && ['slow-2g', '2g', '3g'].includes(conn.effectiveType)) return true;
+                    if (typeof conn.downlink === 'number' && conn.downlink > 0 && conn.downlink < 4.0) return true;
+                }
+            } catch(e) {}
+            // Default Auto mode turns on resilient deep buffering & fallback behavior
+            return true;
+        }
+
+        function cycleWifiMode() {
+            const order = ['auto', 'eco', 'fast'];
+            const cur = getWifiMode();
+            const next = order[(order.indexOf(cur) + 1) % order.length];
+            localStorage.setItem(STORAGE_WIFI_MODE, next);
+            updateWifiModeUI();
+        }
+
+        function updateWifiModeUI() {
+            const badge = document.getElementById('currentWifiBadge');
+            if (!badge) return;
+            const mode = getWifiMode();
+            if (mode === 'eco') {
+                badge.style.background = 'rgba(245, 158, 11, 0.18)';
+                badge.style.borderColor = 'rgba(245, 158, 11, 0.45)';
+                badge.style.color = '#fbbf24';
+                badge.innerHTML = `<span>📶 Eco (Weak WiFi Max)</span>`;
+            } else if (mode === 'fast') {
+                badge.style.background = 'rgba(56, 189, 248, 0.15)';
+                badge.style.borderColor = 'rgba(56, 189, 248, 0.4)';
+                badge.style.color = '#38bdf8';
+                badge.innerHTML = `<span>🚀 Fast WiFi (Low Latency)</span>`;
+            } else {
+                badge.style.background = 'rgba(16, 185, 129, 0.15)';
+                badge.style.borderColor = 'rgba(16, 185, 129, 0.35)';
+                badge.style.color = '#10b981';
+                badge.innerHTML = `<span>⚡ Auto (Weak WiFi Ready)</span>`;
+            }
+        }
+
+        // IndexedDB Catalog Cache for Instant Channel Loading on Weak/Slow WiFi
+        const WaveProCacheDB = {
+            _db: null,
+            _open() {
+                if (this._db) return Promise.resolve(this._db);
+                return new Promise((resolve) => {
+                    try {
+                        if (!window.indexedDB) return resolve(null);
+                        const req = indexedDB.open('WaveProCatalogCache', 1);
+                        req.onupgradeneeded = (e) => {
+                            const db = e.target.result;
+                            if (!db.objectStoreNames.contains('catalog')) {
+                                db.createObjectStore('catalog', { keyPath: 'k' });
+                            }
+                        };
+                        req.onsuccess = (e) => {
+                            this._db = e.target.result;
+                            resolve(this._db);
+                        };
+                        req.onerror = () => resolve(null);
+                    } catch(e) { resolve(null); }
+                });
+            },
+            async get(key, maxAgeMs = 6 * 3600 * 1000) {
+                const db = await this._open();
+                if (!db) return null;
+                return new Promise((resolve) => {
+                    try {
+                        const tx = db.transaction('catalog', 'readonly');
+                        const req = tx.objectStore('catalog').get(key);
+                        req.onsuccess = () => {
+                            const res = req.result;
+                            if (res && res.val && (Date.now() - res.ts < maxAgeMs)) {
+                                resolve(res.val);
+                            } else {
+                                resolve(null);
+                            }
+                        };
+                        req.onerror = () => resolve(null);
+                    } catch(e) { resolve(null); }
+                });
+            },
+            async set(key, val) {
+                const db = await this._open();
+                if (!db) return;
+                try {
+                    const tx = db.transaction('catalog', 'readwrite');
+                    tx.objectStore('catalog').put({ k: key, val: val, ts: Date.now() });
+                } catch(e) {}
+            },
+            async clearAll() {
+                const db = await this._open();
+                if (!db) return;
+                try {
+                    const tx = db.transaction('catalog', 'readwrite');
+                    tx.objectStore('catalog').clear();
+                } catch(e) {}
+            }
         };
 
         /* =========================================================
@@ -3416,7 +3598,9 @@
         exp_label: "Playlist Expiration:",
         disclaimer_title: "WavePro TV doesn't sell playlist or subscriptions",
         disclaimer_sub: "WavePro TV is General Media Player and it doesn't include any content or playlists",
-        ibo_instructions: "To add/manage playlist, use the following values on Website"
+        ibo_instructions: "To add/manage playlist, use the following values on Website",
+        settings_wifi_title: "WiFi & Buffer Mode",
+        settings_wifi_desc: "Optimize playback stability for slow or weak WiFi"
     },
     fr: {
         dashboard: "Tableau de bord",
@@ -3500,7 +3684,9 @@
         exp_label: "Expiration de l'abonnement :",
         disclaimer_title: "WavePro TV ne vend aucune playlist ni abonnement",
         disclaimer_sub: "WavePro TV est un lecteur multimédia général et n'inclut aucun contenu",
-        ibo_instructions: "Pour gérer votre playlist, utilisez ces identifiants sur le site Web"
+        ibo_instructions: "Pour gérer votre playlist, utilisez ces identifiants sur le site Web",
+        settings_wifi_title: "Mode WiFi & Tampon",
+        settings_wifi_desc: "Optimiser la fluidité pour les connexions WiFi lentes ou faibles"
     },
     es: {
         dashboard: "Panel",
@@ -3584,7 +3770,9 @@
         exp_label: "Vencimiento de suscripción:",
         disclaimer_title: "WavePro TV no vende listas ni suscripciones",
         disclaimer_sub: "WavePro TV es un reproductor multimedia y no incluye contenido propio",
-        ibo_instructions: "Para añadir o gestionar listas, use estos datos en el sitio web"
+        ibo_instructions: "Para añadir o gestionar listas, use estos datos en el sitio web",
+        settings_wifi_title: "Modo WiFi y Búfer",
+        settings_wifi_desc: "Optimizar la estabilidad para WiFi lento o débil"
     },
     it: {
         dashboard: "Dashboard",
@@ -3668,7 +3856,9 @@
         exp_label: "Scadenza abbonamento:",
         disclaimer_title: "WavePro TV non vende playlist né abbonamenti",
         disclaimer_sub: "WavePro TV è un lettore multimediale e non include alcun contenuto",
-        ibo_instructions: "Per gestire le playlist, utilizza questi dati sul sito Web"
+        ibo_instructions: "Per gestire le playlist, utilizza questi dati sul sito Web",
+        settings_wifi_title: "Modalità WiFi e Buffer",
+        settings_wifi_desc: "Ottimizza la riproduzione per WiFi lento o debole"
     },
     de: {
         dashboard: "Dashboard",
@@ -3752,7 +3942,9 @@
         exp_label: "Abonnement-Ablauf:",
         disclaimer_title: "WavePro TV verkauft keine Playlists oder Abonnements",
         disclaimer_sub: "WavePro TV ist ein Medienplayer und enthält keine eigenen Inhalte",
-        ibo_instructions: "Verwenden Sie diese Werte auf der Website zur Playlist-Verwaltung"
+        ibo_instructions: "Verwenden Sie diese Werte auf der Website zur Playlist-Verwaltung",
+        settings_wifi_title: "WLAN- & Puffer-Modus",
+        settings_wifi_desc: "Wiedergabe für langsames oder schwaches WLAN optimieren"
     },
     ar: {
         dashboard: "الرئيسية",
@@ -3836,7 +4028,9 @@
         exp_label: "تاريخ انتهاء الاشتراك:",
         disclaimer_title: "WavePro TV لا يبيع أي قوائم تشغيل أو اشتراكات",
         disclaimer_sub: "WavePro TV مشغل وسائط عام ولا يتضمن أي محتوى أو قنوات",
-        ibo_instructions: "لإضافة أو إدارة قوائم التشغيل، استخدم هذه البيانات في الموقع"
+        ibo_instructions: "لإضافة أو إدارة قوائم التشغيل، استخدم هذه البيانات في الموقع",
+        settings_wifi_title: "وضع الواي فاي والتخزين المؤقت",
+        settings_wifi_desc: "تحسين استقرار التشغيل لشبكات الواي فاي الضعيفة أو البطيئة"
     },
     ru: {
         dashboard: "Панель",
@@ -3920,7 +4114,9 @@
         exp_label: "Окончание подписки:",
         disclaimer_title: "WavePro TV не продает плейлисты или подписки",
         disclaimer_sub: "WavePro TV — мультимедийный плеер и не содержит контента",
-        ibo_instructions: "Для управления плейлистами используйте эти данные на веб-сайте"
+        ibo_instructions: "Для управления плейлистами используйте эти данные на веб-сайте",
+        settings_wifi_title: "Режим WiFi и буфера",
+        settings_wifi_desc: "Оптимизация стабильности для слабого или медленного WiFi"
     },
     pt: {
         dashboard: "Painel",
@@ -4004,7 +4200,9 @@
         exp_label: "Validade da subscrição:",
         disclaimer_title: "O WavePro TV não vende playlists nem assinaturas",
         disclaimer_sub: "O WavePro TV é um reprodutor de mídia e não inclui nenhum conteúdo",
-        ibo_instructions: "Para gerenciar playlists, use estes dados no site oficial"
+        ibo_instructions: "Para gerenciar playlists, use estes dados no site oficial",
+        settings_wifi_title: "Modo WiFi e Buffer",
+        settings_wifi_desc: "Otimizar estabilidade de reprodução para WiFi fraco ou lento"
     },
     tr: {
         dashboard: "Panel",
@@ -4088,7 +4286,9 @@
         exp_label: "Abonelik Bitişi:",
         disclaimer_title: "WavePro TV çalma listesi veya abonelik satmaz",
         disclaimer_sub: "WavePro TV genel bir medya oynatıcıdır ve içerik barındırmaz",
-        ibo_instructions: "Çalma listesi eklemek veya yönetmek için sitedeki bu bilgileri kullanın"
+        ibo_instructions: "Çalma listesi eklemek veya yönetmek için sitedeki bu bilgileri kullanın",
+        settings_wifi_title: "WiFi ve Tampon Modu",
+        settings_wifi_desc: "Yavaş veya zayıf WiFi için oynatma kararlılığını optimize et"
     },
     nl: {
         dashboard: "Dashboard",
@@ -4172,7 +4372,9 @@
         exp_label: "Abonnement verloopt op:",
         disclaimer_title: "WavePro TV verkoopt geen afspeellijsten of abonnementen",
         disclaimer_sub: "WavePro TV is een algemene mediaspeler en bevat zelf geen inhoud",
-        ibo_instructions: "Gebruik deze gegevens op de website om afspeellijsten te beheren"
+        ibo_instructions: "Gebruik deze gegevens op de website om afspeellijsten te beheren",
+        settings_wifi_title: "WiFi- & Buffermodus",
+        settings_wifi_desc: "Afspeelstabiliteit optimaliseren voor trage of zwakke WiFi"
     }
 };
 
@@ -4551,6 +4753,7 @@
             closeAccountModal();
             closeServerManager();
             closeAddPlaylistModal();
+            if (typeof updateWifiModeUI === 'function') updateWifiModeUI();
             const modal = document.getElementById('modalSettings');
             if (modal) {
                 modal.style.display = 'flex';
@@ -5230,16 +5433,25 @@
             return idStr ? `Group ${idStr}` : (sec === 'vod' ? 'Movies' : (sec === 'series' ? 'Series' : 'General Channels'));
         }
 
-        // Universal Xtream Category Fetcher (merges parent_id=0 and standard action for 100% complete bouquets)
+        // Universal Xtream Category Fetcher (Bandwidth-friendly for weak WiFi: single call first, parent_id=0 fallback)
         async function fetchXtreamCategories(hostClean, user, pass, sec) {
             const action = (sec === 'live') ? 'get_live_categories' : (sec === 'vod' ? 'get_vod_categories' : 'get_series_categories');
             const u = encodeURIComponent(user);
             const p = encodeURIComponent(pass);
 
-            const [p0Res, stdRes] = await Promise.allSettled([
-                fetch(`${hostClean}/player_api.php?username=${u}&password=${p}&action=${action}&parent_id=0`, { signal: AbortSignal.timeout(10000) }).then(r => r.json()),
-                fetch(`${hostClean}/player_api.php?username=${u}&password=${p}&action=${action}`, { signal: AbortSignal.timeout(10000) }).then(r => r.json())
-            ]);
+            let stdData = null;
+            try {
+                const res = await fetch(`${hostClean}/player_api.php?username=${u}&password=${p}&action=${action}`, { signal: AbortSignal.timeout(25000) });
+                if (res.ok) stdData = await res.json();
+            } catch(e) {}
+
+            let p0Data = null;
+            if (!Array.isArray(stdData) || stdData.length === 0) {
+                try {
+                    const res0 = await fetch(`${hostClean}/player_api.php?username=${u}&password=${p}&action=${action}&parent_id=0`, { signal: AbortSignal.timeout(25000) });
+                    if (res0.ok) p0Data = await res0.json();
+                } catch(e) {}
+            }
 
             const map = new Map();
             const combine = (data) => {
@@ -5263,8 +5475,8 @@
                 });
             };
 
-            if (p0Res.status === 'fulfilled') combine(p0Res.value);
-            if (stdRes.status === 'fulfilled') combine(stdRes.value);
+            combine(p0Data);
+            combine(stdData);
 
             return Array.from(map.values());
         }
@@ -5285,11 +5497,10 @@
                 let hostClean = (srv.host || '').replace(/\/+$/, '');
                 if (!/^https?:\/\//i.test(hostClean)) hostClean = 'http://' + hostClean;
                 try {
-                    const [resLive, resVod, resSeries] = await Promise.all([
-                        fetchXtreamCategories(hostClean, srv.user, srv.pass, 'live'),
-                        fetchXtreamCategories(hostClean, srv.user, srv.pass, 'vod'),
-                        fetchXtreamCategories(hostClean, srv.user, srv.pass, 'series')
-                    ]);
+                    // Sequential fetch avoids saturating weak/slow WiFi routers
+                    const resLive = await fetchXtreamCategories(hostClean, srv.user, srv.pass, 'live');
+                    const resVod = await fetchXtreamCategories(hostClean, srv.user, srv.pass, 'vod');
+                    const resSeries = await fetchXtreamCategories(hostClean, srv.user, srv.pass, 'series');
                     categoriesData.live = resLive;
                     categoriesData.vod = resVod;
                     categoriesData.series = resSeries;
@@ -5320,8 +5531,10 @@
         // ==========================================
         
         function reloadCurrentPortal() {
+            if (typeof WaveProCacheDB !== 'undefined') WaveProCacheDB.clearAll();
+            categoriesData = { live: [], vod: [], series: [] };
             refreshCategoryCounts();
-            alert('Portal and playlists reloaded successfully!');
+            alert(getTranslation('success_reloaded'));
         }
 
         function handleAppExit() {
@@ -5547,6 +5760,20 @@
                 return;
             }
 
+            // 1b. Check IndexedDB offline/weak-WiFi cache for instant display
+            const cacheKeyCats = `cats_${srv.id || srv.host || 'def'}_${sec}`;
+            if (typeof WaveProCacheDB !== 'undefined') {
+                const cachedCats = await WaveProCacheDB.get(cacheKeyCats);
+                if (Array.isArray(cachedCats) && cachedCats.length > 0) {
+                    categoriesData[sec] = cachedCats;
+                    const _bEl = document.getElementById(badgeId); if (_bEl) _bEl.innerText = `(${cachedCats.length})`;
+                    renderCategories(cachedCats);
+                    selectCategory(cachedCats[0].category_id, cachedCats[0].category_name);
+                    updateDashboardCounters();
+                    return;
+                }
+            }
+
             // 2. XTREAM CODES API or Server with Credentials
             if (srv.type === 'xtream' || (srv.host && srv.user && srv.pass)) {
                 let hostClean = (srv.host || '').replace(/\/+$/, '');
@@ -5554,7 +5781,7 @@
 
                 let loadedCats = null;
 
-                // Attempt A: Universal Xtream Categories Fetch (Merges parent_id=0 & standard for complete catalog)
+                // Attempt A: Universal Xtream Categories Fetch
                 try {
                     const cats = await fetchXtreamCategories(hostClean, srv.user, srv.pass, sec);
                     if (cats && cats.length > 0) {
@@ -5564,12 +5791,12 @@
                     console.log('[WavePro] Xtream API category fetch failed, trying fallbacks...', e);
                 }
 
-                // Attempt B: Automatic M3U Plus fallback (Live TV only, avoids downloading massive 200MB VOD M3Us)
+                // Attempt B: Automatic M3U Plus fallback (Live TV only)
                 if ((!loadedCats || loadedCats.length === 0) && sec === 'live') {
                     container.innerHTML = '<div style="padding: 14px; text-align: center; color: #38bdf8; font-size: 0.8rem;">Loading channels via M3U Engine...</div>';
                     try {
                         const m3uUrl = srv.url || `${hostClean}/get.php?username=${encodeURIComponent(srv.user)}&password=${encodeURIComponent(srv.pass)}&type=m3u_plus&output=ts`;
-                        const res = await fetch(m3uUrl, { signal: AbortSignal.timeout(30000) });
+                        const res = await fetch(m3uUrl, { signal: AbortSignal.timeout(45000) });
                         if (res.ok) {
                             const text = await res.text();
                             const channels = parseM3uSimple(text);
@@ -5583,13 +5810,13 @@
                     }
                 }
 
-                // Attempt C: Direct stream fetch with smart category clustering (Robust 25s timeout)
+                // Attempt C: Direct stream fetch with smart category clustering (Robust 35s timeout)
                 if (!loadedCats || loadedCats.length === 0) {
                     container.innerHTML = `<div style="padding: 14px; text-align: center; color: #38bdf8; font-size: 0.8rem;">Loading ${sec.toUpperCase()} catalog from server...</div>`;
                     try {
                         const streamAction = (sec === 'live') ? 'get_live_streams' : (sec === 'vod' ? 'get_vod_streams' : 'get_series');
                         const streamApiUrl = `${hostClean}/player_api.php?username=${encodeURIComponent(srv.user)}&password=${encodeURIComponent(srv.pass)}&action=${streamAction}`;
-                        const res = await fetch(streamApiUrl, { signal: AbortSignal.timeout(25000) });
+                        const res = await fetch(streamApiUrl, { signal: AbortSignal.timeout(35000) });
                         if (res.ok) {
                             const data = await res.json();
                             if (Array.isArray(data) && data.length > 0) {
@@ -5617,6 +5844,7 @@
 
                 if (loadedCats && loadedCats.length > 0) {
                     categoriesData[sec] = loadedCats;
+                    if (typeof WaveProCacheDB !== 'undefined') WaveProCacheDB.set(cacheKeyCats, loadedCats);
                     const _bEl = document.getElementById(badgeId); if (_bEl) _bEl.innerText = `(${loadedCats.length})`;
                     renderCategories(loadedCats);
                     selectCategory(loadedCats[0].category_id, loadedCats[0].category_name);
@@ -5636,7 +5864,7 @@
             } else if (srv.type === 'm3u' || srv.url) {
                 container.innerHTML = '<div style="padding: 14px; text-align: center; color: var(--text-muted);">Downloading M3U playlist (large file, please wait)...</div>';
                 try {
-                    const res = await fetch(srv.url, { signal: AbortSignal.timeout(60000) });
+                    const res = await fetch(srv.url, { signal: AbortSignal.timeout(90000) });
                     const text = await res.text();
                     const channels = parseM3uSimple(text);
                     if (channels.length > 0) {
@@ -5750,16 +5978,33 @@
                 return;
             }
 
+            // Check IndexedDB cache for instant channel display on weak/slow WiFi
+            const cacheKeyStreams = `streams_${srv.id || srv.host || 'def'}_${currentSection}_${catId}`;
+            if (typeof WaveProCacheDB !== 'undefined') {
+                const cachedStreams = await WaveProCacheDB.get(cacheKeyStreams);
+                if (Array.isArray(cachedStreams) && cachedStreams.length > 0) {
+                    if (catObj) catObj.raw_channels = cachedStreams;
+                    activeStreamsList = cachedStreams;
+                    renderMediaList(cachedStreams);
+                    if (currentSection === 'live') {
+                        const firstPlayable = cachedStreams.find(isPlayableStream) || cachedStreams[0];
+                        playItem(firstPlayable);
+                    }
+                    return;
+                }
+            }
+
             if (srv.type === 'xtream' || (srv.host && srv.user && srv.pass)) {
                 const hostClean = (srv.host || '').replace(/\/+$/, '');
                 const action = (currentSection === 'live') ? 'get_live_streams' : (currentSection === 'vod') ? 'get_vod_streams' : 'get_series';
                 const apiUrl = `${hostClean}/player_api.php?username=${encodeURIComponent(srv.user)}&password=${encodeURIComponent(srv.pass)}&action=${action}&category_id=${encodeURIComponent(catId)}`;
 
                 try {
-                    const res = await fetch(apiUrl, { signal: AbortSignal.timeout(8000) });
+                    const res = await fetch(apiUrl, { signal: AbortSignal.timeout(30000) });
                     const data = await res.json();
                     if (Array.isArray(data) && data.length > 0) {
                         if (catObj) catObj.raw_channels = data;
+                        if (typeof WaveProCacheDB !== 'undefined') WaveProCacheDB.set(cacheKeyStreams, data);
                         activeStreamsList = data;
                         renderMediaList(data);
                         if (data.length > 0 && currentSection === 'live') {
@@ -6039,25 +6284,38 @@
         let isUserStreaming = false;
         let playWatchdogTimer = null;
 
-                // Helper: Play HLS stream via hls.js or native video
+                // Helper: Play HLS stream via hls.js or native video (with weak-WiFi deep buffering & auto-recovery)
         function playHlsStream(hlsStreamUrl, onSuccess, onError) {
             const video = document.getElementById('videoScreen');
+            const weakWifi = (typeof isWeakWifiActive === 'function') ? isWeakWifiActive() : true;
             if (window.Hls && window.Hls.isSupported()) {
                 try {
                     video.playbackRate = 1.0;
+                    let netRetries = 0;
+                    let mediaRetries = 0;
                     activeHlsPlayer = new window.Hls({
                         enableWorker: false,
-                        lowLatencyMode: true,
-                        backBufferLength: 30,
-                        maxBufferLength: 10,
-                        maxMaxBufferLength: 20,
-                        maxBufferSize: 30 * 1000 * 1000,
-                        liveSyncDurationCount: 2,
-                        liveMaxLatencyDurationCount: 4,
-                        maxBufferHole: 0.5,
+                        lowLatencyMode: !weakWifi,
+                        backBufferLength: 20,
+                        maxBufferLength: weakWifi ? 30 : 12,
+                        maxMaxBufferLength: weakWifi ? 60 : 24,
+                        maxBufferSize: 60 * 1000 * 1000,
+                        liveSyncDurationCount: weakWifi ? 4 : 2,
+                        liveMaxLatencyDurationCount: weakWifi ? 10 : 5,
+                        maxBufferHole: 1.5,
                         highBufferWatchdogPeriod: 2,
-                        nudgeOffset: 0.1,
-                        nudgeMaxRetry: 5
+                        nudgeOffset: 0.2,
+                        nudgeMaxRetry: 10,
+                        abrEwmaDefaultEstimate: weakWifi ? 450000 : 1500000,
+                        manifestLoadingTimeOut: 25000,
+                        manifestLoadingMaxRetry: 6,
+                        manifestLoadingRetryDelay: 1500,
+                        levelLoadingTimeOut: 25000,
+                        levelLoadingMaxRetry: 6,
+                        levelLoadingRetryDelay: 1500,
+                        fragLoadingTimeOut: 35000,
+                        fragLoadingMaxRetry: 8,
+                        fragLoadingRetryDelay: 1500
                     });
                     activeHlsPlayer.loadSource(hlsStreamUrl);
                     activeHlsPlayer.attachMedia(video);
@@ -6077,6 +6335,22 @@
                     activeHlsPlayer.on(window.Hls.Events.ERROR, function(event, data) {
                         if (data && data.fatal) {
                             console.log('[WavePro] HLS fatal error:', data.type, data.details);
+                            if (data.type === window.Hls.ErrorTypes.NETWORK_ERROR && netRetries < 4 && activeHlsPlayer) {
+                                netRetries++;
+                                const spTxt = document.getElementById('spinnerText');
+                                const sp = document.getElementById('playerSpinner');
+                                if (spTxt) spTxt.innerText = `Reconnecting weak WiFi (${netRetries}/4)...`;
+                                if (sp) sp.style.display = 'flex';
+                                setTimeout(() => {
+                                    if (activeHlsPlayer) activeHlsPlayer.startLoad();
+                                }, 1200);
+                                return;
+                            }
+                            if (data.type === window.Hls.ErrorTypes.MEDIA_ERROR && mediaRetries < 2 && activeHlsPlayer) {
+                                mediaRetries++;
+                                activeHlsPlayer.recoverMediaError();
+                                return;
+                            }
                             onError(data.details);
                         }
                     });
@@ -6085,7 +6359,7 @@
                     console.log('[WavePro] HLS initialization error:', e);
                 }
             }
-            // Direct playback fallback
+            // Direct playback fallback (iOS Safari native HLS)
             video.src = hlsStreamUrl;
             const p = video.play();
             if (p !== undefined) {
@@ -6123,7 +6397,7 @@
 
             const name = item.name || 'Selected Channel';
             if (titleEl) titleEl.innerText = name;
-            if (spinnerText) spinnerText.innerText = 'Connecting to live stream...';
+            if (spinnerText) spinnerText.innerText = 'Connecting to stream...';
 
             // Display channel logo in player overlay
             const iconUrl = getMediaIcon(item);
@@ -6141,6 +6415,7 @@
                 video.onpause = null;
                 video.onerror = null;
                 video.onplaying = null;
+                video.onwaiting = null;
                 stopAllPlayers();
                 video.pause();
                 video.removeAttribute('src');
@@ -6165,6 +6440,14 @@
             }
             let rawStreamUrl = '';
             let streamFormat = 'direct'; // 'mpegts', 'hls', 'direct'
+            const wifiMode = (typeof getWifiMode === 'function') ? getWifiMode() : 'auto';
+            const detectedSlowConn = (() => {
+                try {
+                    const c = navigator.connection || navigator.mozConnection || navigator.webkitConnection;
+                    return c && (c.saveData || ['slow-2g', '2g', '3g'].includes(c.effectiveType) || (c.downlink > 0 && c.downlink < 3.0));
+                } catch(e) { return false; }
+            })();
+            const preferHlsLive = (wifiMode === 'eco') || (wifiMode === 'auto' && detectedSlowConn);
 
             if (item.stream_url) {
                 // Direct M3U URL
@@ -6185,9 +6468,15 @@
                         badgeEl.innerText = 'LIVE';
                         badgeEl.style.background = '#ef4444';
                     }
-                    // Xtream Live TS format (demuxed via mpegts.js with continuous chunked proxy)
-                    rawStreamUrl = `${hostClean}/live/${encodeURIComponent(srv.user)}/${encodeURIComponent(srv.pass)}/${item.stream_id}.ts`;
-                    streamFormat = 'mpegts';
+                    if (preferHlsLive) {
+                        // In Eco/Weak-WiFi mode, use segmented HLS (.m3u8) first for drop-resistant playback
+                        rawStreamUrl = `${hostClean}/live/${encodeURIComponent(srv.user)}/${encodeURIComponent(srv.pass)}/${item.stream_id}.m3u8`;
+                        streamFormat = 'hls';
+                    } else {
+                        // Xtream Live TS format (demuxed via mpegts.js with automatic HLS fallback)
+                        rawStreamUrl = `${hostClean}/live/${encodeURIComponent(srv.user)}/${encodeURIComponent(srv.pass)}/${item.stream_id}.ts`;
+                        streamFormat = 'mpegts';
+                    }
                 } else if (currentSection === 'vod') {
                     if (badgeEl) {
                         badgeEl.innerText = 'MOVIE';
@@ -6233,16 +6522,32 @@
                 showPlayerNotice(getTranslation('offline_warning'), 5000);
             };
 
-            // Watchdog timer: 12 seconds grace period
+            // Watchdog timer: 25 seconds generous grace period for slow/weak WiFi connections
             playWatchdogTimer = setTimeout(() => {
                 if (video && (video.paused || video.readyState < 2)) {
-                    if (spinner) spinner.style.display = 'none';
-                    showPlayerNotice(getTranslation('offline_warning'), 5000);
+                    if (video.networkState === 2) {
+                        // Still actively downloading on weak WiFi: give 15 more seconds
+                        playWatchdogTimer = setTimeout(() => {
+                            if (video && (video.paused || video.readyState < 2)) {
+                                if (spinner) spinner.style.display = 'none';
+                                showPlayerNotice(getTranslation('offline_warning'), 5000);
+                            }
+                        }, 15000);
+                    } else {
+                        if (spinner) spinner.style.display = 'none';
+                        showPlayerNotice(getTranslation('offline_warning'), 5000);
+                    }
                 }
-            }, 12000);
+            }, 25000);
 
             if (video) {
                 video.onplaying = onPlaySuccess;
+                video.onwaiting = () => {
+                    if (isUserStreaming && spinner) {
+                        if (spinnerText) spinnerText.innerText = 'Buffering (Weak WiFi)...';
+                        spinner.style.display = 'flex';
+                    }
+                };
                 video.onpause = () => {
                     if (isUserStreaming && !video.seeking) {
                         isUserStreaming = false;
@@ -6250,7 +6555,7 @@
                     }
                 };
                 video.onerror = () => {
-                    // Try HLS fallback before reporting error
+                    // Try HLS <-> TS cross-fallback before reporting error
                     if (currentSection === 'live' && rawStreamUrl.includes('.ts')) {
                         const hlsFallback = rawStreamUrl.replace(/\.ts($|\?)/, '.m3u8$1');
                         console.log('[WavePro] Video error, trying HLS fallback:', hlsFallback);
@@ -6264,6 +6569,7 @@
             // TIER 1: MPEG-TS over MSE
             if (streamFormat === 'mpegts' && window.mpegts && window.mpegts.isSupported()) {
                 try {
+                    const weakWifi = (typeof isWeakWifiActive === 'function') ? isWeakWifiActive() : true;
                     video.playbackRate = 1.0;
                     activeMpegtsPlayer = window.mpegts.createPlayer({
                         type: 'mpegts',
@@ -6272,7 +6578,7 @@
                     }, {
                         enableWorker: false, // Prevents blob worker cross-origin issues
                         enableStashBuffer: true,
-                        stashInitialSize: 256 * 1024,
+                        stashInitialSize: weakWifi ? 128 * 1024 : 256 * 1024,
                         lazyLoad: false,
                         lazyLoadMaxDuration: 0,
                         autoCleanupSourceBuffer: true,
@@ -6289,15 +6595,15 @@
                     if (window.mpegts.Events && window.mpegts.Events.ERROR) {
                         activeMpegtsPlayer.on(window.mpegts.Events.ERROR, (errType, errDetail) => {
                             console.log('[WavePro] mpegts event error:', errType, errDetail);
-                            if (video && video.currentTime > 0 && !video.paused) {
-                                return;
-                            }
-                            // Attempt HLS fallback if live TS stream fails
+                            // Automatically switch to segmented HLS (.m3u8) if TS fails or drops on weak WiFi
                             if (currentSection === 'live' && rawStreamUrl.includes('.ts')) {
                                 const hlsFallback = rawStreamUrl.replace(/\.ts($|\?)/, '.m3u8$1');
-                                console.log('[WavePro] Attempting HLS fallback on mpegts error:', hlsFallback);
+                                console.log('[WavePro] Switching to resilient HLS stream:', hlsFallback);
                                 stopAllPlayers();
                                 playHlsStream(getProxiedStreamUrl(hlsFallback), onPlaySuccess, onPlayError);
+                                return;
+                            }
+                            if (video && video.currentTime > 0 && !video.paused) {
                                 return;
                             }
                             try {
@@ -6334,9 +6640,25 @@
                 }
             }
 
-            // TIER 2: HLS (.m3u8)
+            // TIER 2: HLS (.m3u8) with automatic MPEG-TS fallback if panel only serves .ts
             if (streamFormat === 'hls' || rawStreamUrl.includes('.m3u8')) {
-                playHlsStream(streamUrl, onPlaySuccess, onPlayError);
+                const onHlsFail = (err) => {
+                    if (currentSection === 'live' && rawStreamUrl.includes('.m3u8') && window.mpegts && window.mpegts.isSupported()) {
+                        const tsFallback = rawStreamUrl.replace(/\.m3u8($|\?)/, '.ts$1');
+                        console.log('[WavePro] HLS failed, trying MPEG-TS fallback:', tsFallback);
+                        stopAllPlayers();
+                        try {
+                            activeMpegtsPlayer = window.mpegts.createPlayer({ type: 'mpegts', isLive: true, url: getProxiedStreamUrl(tsFallback) }, { enableWorker: false, enableStashBuffer: true, stashInitialSize: 128 * 1024, fixAudioTimestampGap: true });
+                            activeMpegtsPlayer.attachMediaElement(video);
+                            activeMpegtsPlayer.load();
+                            activeMpegtsPlayer.on(window.mpegts.Events.ERROR, (et, ed) => onPlayError(ed || et));
+                            activeMpegtsPlayer.play().catch(e => onPlayError(e));
+                            return;
+                        } catch(e) {}
+                    }
+                    onPlayError(err);
+                };
+                playHlsStream(streamUrl, onPlaySuccess, onHlsFail);
                 return;
             }
 
@@ -6858,6 +7180,7 @@
                 navigator.serviceWorker.register('sw.js').catch(() => {});
             }
             applyLanguage();
+            if (typeof updateWifiModeUI === 'function') updateWifiModeUI();
             const mac = getMyDeviceMac();
             const topbarMacEl = document.getElementById('topbarDevMac');
             if (topbarMacEl) topbarMacEl.innerText = mac;
