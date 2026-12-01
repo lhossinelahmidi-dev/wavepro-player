@@ -2299,6 +2299,181 @@
             text-align: center;
         }
 
+    
+        /* =========================================================
+           MOBILE PORTRAIT & TOUCH ADAPTATION (RESPONSIVE)
+           ========================================================= */
+        @media (max-width: 920px), (orientation: portrait) {
+            body {
+                overflow-x: hidden;
+            }
+
+            .ibo-dashboard {
+                padding: 12px 14px 24px;
+                height: auto;
+                min-height: 100vh;
+                overflow-y: auto;
+                overflow-x: hidden;
+                justify-content: flex-start;
+            }
+
+            .ibo-header {
+                flex-direction: column;
+                gap: 8px;
+                padding: 4px 0 10px;
+                margin-bottom: 12px;
+                height: auto;
+                border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+            }
+
+            .ibo-header-center {
+                order: -1;
+                margin-bottom: 2px;
+            }
+
+            .ibo-header-left, .ibo-header-right {
+                width: 100%;
+                display: flex;
+                justify-content: space-between;
+                align-items: center;
+                font-size: 0.78rem;
+            }
+
+            .ibo-grid-wrapper {
+                flex: none;
+                width: 100%;
+                height: auto;
+            }
+
+            .ibo-grid {
+                display: grid;
+                grid-template-columns: 1fr 1fr;
+                gap: 12px;
+                width: 100%;
+                max-width: 100%;
+                height: auto;
+            }
+
+            /* Live TV: Featured hero banner on top */
+            .ibo-card-live {
+                grid-column: span 2;
+                width: 100%;
+                height: 115px;
+                flex-direction: row;
+                gap: 18px;
+                padding: 0 20px;
+                border-radius: 12px;
+            }
+
+            .ibo-card-live .ibo-tv-icon-wrapper {
+                margin-bottom: 0;
+            }
+
+            .ibo-card-live .ibo-tv-icon-wrapper svg {
+                width: 58px;
+                height: 50px;
+            }
+
+            .ibo-card-live .ibo-card-label {
+                font-size: 1.25rem;
+            }
+
+            /* Stacked middle columns flatten into 2x2 grid */
+            .ibo-col-stacked {
+                display: contents;
+            }
+
+            .ibo-card-square {
+                width: 100%;
+                height: 95px;
+                padding: 8px;
+                border-radius: 10px;
+            }
+
+            .ibo-card-square .ibo-square-icon-wrapper {
+                height: 38px;
+                margin-bottom: 4px;
+            }
+
+            .ibo-card-square .ibo-square-icon-wrapper svg {
+                width: 32px;
+                height: 32px;
+            }
+
+            .ibo-card-square .ibo-card-label {
+                font-size: 0.85rem;
+            }
+
+            .ibo-switch-img {
+                height: 32px;
+            }
+
+            /* Settings, Reload, Exit in bottom 3-column row */
+            .ibo-col-right {
+                grid-column: span 2;
+                display: grid;
+                grid-template-columns: 1fr 1fr 1fr;
+                gap: 8px;
+                width: 100%;
+                height: auto;
+            }
+
+            .ibo-card-bar {
+                height: 65px;
+                padding: 4px;
+                flex-direction: column;
+                justify-content: center;
+                gap: 4px;
+                font-size: 0.72rem;
+                text-align: center;
+                border-radius: 10px;
+            }
+
+            .ibo-card-bar svg {
+                width: 18px;
+                height: 18px;
+            }
+
+            /* Responsive Player section in portrait mode */
+            .viewport-main {
+                flex-direction: column;
+                height: auto;
+                overflow-y: auto;
+            }
+
+            .col-player {
+                order: -1;
+                width: 100%;
+                height: 230px;
+                min-height: 230px;
+                flex: none;
+            }
+
+            .col-categories {
+                width: 100%;
+                max-height: 200px;
+                border-right: none;
+                border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+            }
+
+            .col-channels {
+                width: 100%;
+                max-height: 280px;
+            }
+
+            .app-topbar {
+                padding: 8px 12px;
+                height: auto;
+                flex-wrap: wrap;
+                gap: 8px;
+            }
+
+            .top-tools {
+                flex-wrap: wrap;
+                gap: 6px;
+            }
+        }
+
     </style>
 </head>
 <body>
@@ -2937,18 +3112,39 @@
         const _origFetch = window.fetch;
         window.fetch = async function(url, options = {}) {
             const urlStr = typeof url === 'string' ? url : (url && url.url ? url.url : '');
-            if (!urlStr || urlStr.startsWith('data:') || urlStr.startsWith('blob:') || urlStr.startsWith('file:') || urlStr.startsWith('/') || urlStr.includes('127.0.0.1')) {
+            if (!urlStr || urlStr.startsWith('data:') || urlStr.startsWith('blob:')) {
                 return _origFetch(url, options);
             }
-            if (window.location.protocol.startsWith('http')) {
+
+            // 1. Local desktop server (127.0.0.1 or localhost): use Python /proxy
+            const isLocal = window.location.hostname === '127.0.0.1' || window.location.hostname === 'localhost';
+            if (isLocal) {
                 const proxyUrl = `/proxy?url=${encodeURIComponent(urlStr)}`;
-                return _origFetch(proxyUrl, options);
+                try {
+                    const res = await _origFetch(proxyUrl, options);
+                    if (res.ok) return res;
+                } catch(e) {}
+                return _origFetch(url, options);
             }
+
+            // 2. Android APK / file:/// protocol: native WebView handles CORS & mixed content directly!
+            if (window.location.protocol === 'file:') {
+                return _origFetch(url, options);
+            }
+
+            // 3. Web browser on HTTPS (e.g. GitHub Pages https://):
+            // Try direct fetch first (works for HTTPS servers or CORS-enabled streams)
             try {
-                const fallbackUrl = `http://127.0.0.1:5888/proxy?url=${encodeURIComponent(urlStr)}`;
-                const res = await _origFetch(fallbackUrl, options);
-                if (res.ok) return res;
+                const directRes = await _origFetch(url, options);
+                if (directRes.ok) return directRes;
             } catch(e) {}
+
+            // 4. Try public CORS proxy for Web
+            try {
+                const pRes = await _origFetch(`https://corsproxy.io/?url=${encodeURIComponent(urlStr)}`, options);
+                if (pRes.ok) return pRes;
+            } catch(e) {}
+
             return _origFetch(url, options);
         };
 
@@ -5648,7 +5844,8 @@
         function getProxiedStreamUrl(rawUrl) {
             if (!rawUrl) return '';
             if (rawUrl.startsWith('/proxy') || rawUrl.includes('/proxy?url=')) return rawUrl;
-            if (window.location.protocol.startsWith('http')) {
+            const isLocal = window.location.hostname === '127.0.0.1' || window.location.hostname === 'localhost';
+            if (isLocal) {
                 return `/proxy?url=${encodeURIComponent(rawUrl)}`;
             }
             return rawUrl;
