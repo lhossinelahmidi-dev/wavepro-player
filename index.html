@@ -3202,6 +3202,24 @@
                         <span>⚡ Auto (Weak WiFi Ready)</span>
                     </div>
                 </button>
+
+                <!-- 5. WEB / IOS PROXY RELAY (FOR HTTP SERVERS ON SAFARI) -->
+                <button type="button" class="ibo-settings-card-btn" id="btnOptCloudProxy" onclick="configureCloudProxy()" tabindex="5">
+                    <div class="ibo-settings-card-icon" style="background: linear-gradient(135deg, rgba(168, 85, 247, 0.25), rgba(56, 189, 248, 0.15)); color: #c084fc;">
+                        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                            <rect x="2" y="3" width="20" height="14" rx="2" ry="2"></rect>
+                            <line x1="8" y1="21" x2="16" y2="21"></line>
+                            <line x1="12" y1="17" x2="12" y2="21"></line>
+                        </svg>
+                    </div>
+                    <div class="ibo-settings-card-content">
+                        <div class="ibo-settings-card-title">Web / iOS Proxy Relay</div>
+                        <div class="ibo-settings-card-desc">Optional Cloudflare Worker URL for HTTP servers on Safari iOS</div>
+                    </div>
+                    <div class="ibo-settings-card-badge" id="currentProxyBadge" style="margin-left: auto; padding: 4px 10px; border-radius: 8px; background: rgba(168, 85, 247, 0.15); border: 1px solid rgba(168, 85, 247, 0.35); font-size: 0.74rem; font-weight: 700; color: #c084fc; white-space: nowrap;">
+                        <span>Not Set</span>
+                    </div>
+                </button>
             </div>
         </div>
     </div>
@@ -3255,10 +3273,11 @@
                 <button class="btn-x" onclick="closeAddPlaylistModal()">&times;</button>
             </div>
 
-            <!-- Two Tabs (matching screenshot media_1795974556993_9de68d7b.png) -->
+            <!-- Three Tabs (M3U URL / Xtream XC / Upload File) -->
             <div class="ibo-playlist-tabs-bar">
                 <button type="button" class="ibo-playlist-tab-btn active" id="tabAddM3u" onclick="switchAddPlaylistTab('m3u')" data-i18n="tab_m3u">Add Playlist</button>
                 <button type="button" class="ibo-playlist-tab-btn" id="tabAddXc" onclick="switchAddPlaylistTab('xc')" data-i18n="tab_xc">Add XC Playlist</button>
+                <button type="button" class="ibo-playlist-tab-btn" id="tabAddFile" onclick="switchAddPlaylistTab('file')" data-i18n="tab_file">Upload File</button>
             </div>
 
             <!-- Status Alert Box -->
@@ -3273,7 +3292,7 @@
 
                 <div class="ibo-input-group">
                     <label class="ibo-input-label" data-i18n="input_m3u_url">Playlist URL</label>
-                    <input type="text" id="inputAddM3uUrl" class="ibo-text-input" placeholder=".m3u or .m3u8" data-i18n-placeholder="input_m3u_url" autocomplete="off" spellcheck="false">
+                    <input type="text" id="inputAddM3uUrl" class="ibo-text-input" placeholder="http://server:port/get.php?... or .m3u/.m3u8" data-i18n-placeholder="input_m3u_url" autocomplete="off" spellcheck="false">
                 </div>
 
                 <button type="button" class="ibo-btn-submit-main" id="btnSubmitM3u" onclick="submitAddM3uForm()" data-i18n="btn_save_connect">
@@ -3290,7 +3309,7 @@
 
                 <div class="ibo-input-group">
                     <label class="ibo-input-label" data-i18n="input_xc_host">Playlist Host</label>
-                    <input type="text" id="inputAddXcHost" class="ibo-text-input" placeholder="e.g. https://example.com" data-i18n-placeholder="input_xc_host" autocomplete="off" spellcheck="false">
+                    <input type="text" id="inputAddXcHost" class="ibo-text-input" placeholder="http://server.com:8080 (or paste full link)" data-i18n-placeholder="input_xc_host" autocomplete="off" spellcheck="false">
                 </div>
 
                 <div class="ibo-input-group">
@@ -3304,6 +3323,23 @@
                 </div>
 
                 <button type="button" class="ibo-btn-submit-main" id="btnSubmitXc" onclick="submitAddXcForm()" data-i18n="btn_save_connect">
+                    SUBMIT
+                </button>
+            </div>
+
+            <!-- TAB 3: UPLOAD LOCAL .M3U / .M3U8 FILE -->
+            <div id="formViewAddFile" style="display: none;">
+                <div class="ibo-input-group">
+                    <label class="ibo-input-label" data-i18n="input_playlist_name">Playlist Name</label>
+                    <input type="text" id="inputAddFileName" class="ibo-text-input" placeholder="e.g. My Local Channels" data-i18n-placeholder="input_playlist_name" autocomplete="off" spellcheck="false">
+                </div>
+
+                <div class="ibo-input-group">
+                    <label class="ibo-input-label">Choose .m3u / .m3u8 File</label>
+                    <input type="file" id="inputAddM3uFile" accept=".m3u,.m3u8,.txt" class="ibo-text-input" style="padding: 9px 12px; cursor: pointer;">
+                </div>
+
+                <button type="button" class="ibo-btn-submit-main" id="btnSubmitFile" onclick="submitAddFileForm()" data-i18n="btn_save_connect">
                     SUBMIT
                 </button>
             </div>
@@ -3329,9 +3365,61 @@
             return copy;
         }
 
+        const STORAGE_CLOUD_PROXY = 'wavepro_cloud_proxy_v1';
+
+        function getCloudProxyUrl() {
+            const raw = (localStorage.getItem(STORAGE_CLOUD_PROXY) || '').trim();
+            return raw ? raw.replace(/\/+$/, '') : '';
+        }
+
+        function updateCloudProxyUI() {
+            const badge = document.getElementById('currentProxyBadge');
+            if (!badge) return;
+            const cur = getCloudProxyUrl();
+            if (cur) {
+                badge.style.background = 'rgba(16, 185, 129, 0.15)';
+                badge.style.borderColor = 'rgba(16, 185, 129, 0.4)';
+                badge.style.color = '#10b981';
+                try {
+                    badge.innerHTML = `<span>✔ ${new URL(cur).hostname}</span>`;
+                } catch(e) {
+                    badge.innerHTML = `<span>✔ Active</span>`;
+                }
+            } else {
+                badge.style.background = 'rgba(168, 85, 247, 0.15)';
+                badge.style.borderColor = 'rgba(168, 85, 247, 0.35)';
+                badge.style.color = '#c084fc';
+                badge.innerHTML = `<span>Not Set</span>`;
+            }
+        }
+
+        function configureCloudProxy() {
+            const cur = getCloudProxyUrl();
+            const val = window.prompt(
+                'Enter your free Cloudflare Worker Proxy URL (e.g. https://wavepro-relay.yourname.workers.dev) to play HTTP IPTV servers on iPhone/Web Safari (leave blank to clear):',
+                cur
+            );
+            if (val === null) return;
+            const cleaned = val.trim().replace(/\/+$/, '');
+            if (!cleaned) {
+                localStorage.removeItem(STORAGE_CLOUD_PROXY);
+            } else {
+                const normalized = /^https?:\/\//i.test(cleaned) ? cleaned : 'https://' + cleaned;
+                localStorage.setItem(STORAGE_CLOUD_PROXY, normalized);
+            }
+            updateCloudProxyUI();
+            if (typeof WaveProCacheDB !== 'undefined') WaveProCacheDB.clearAll();
+        }
+        window.configureCloudProxy = configureCloudProxy;
+
         window.fetch = async function(url, options = {}) {
             const urlStr = typeof url === 'string' ? url : (url && url.url ? url.url : '');
             if (!urlStr || urlStr.startsWith('data:') || urlStr.startsWith('blob:')) {
+                return _origFetch(url, options);
+            }
+
+            // Do not double-proxy internal or relative asset requests
+            if (!/^https?:\/\//i.test(urlStr)) {
                 return _origFetch(url, options);
             }
 
@@ -3347,25 +3435,52 @@
             }
 
             // 2. Android APK / file:/// protocol: native WebView handles CORS & mixed content directly!
-            // Retry once automatically if slow WiFi drops first handshake
             if (window.location.protocol === 'file:') {
                 try {
-                    const r1 = await _origFetch(url, options);
+                    const r1 = await _origFetch(url, _makeAttemptOptions(options, 22000));
                     if (r1.ok) return r1;
                 } catch(e) {}
-                return _origFetch(url, _makeAttemptOptions(options, 30000));
+                // Retry once (or try HTTPS<->HTTP swap if primary protocol failed)
+                try {
+                    const r2 = await _origFetch(url, _makeAttemptOptions(options, 25000));
+                    if (r2.ok) return r2;
+                } catch(e) {}
+                if (urlStr.startsWith('http://')) {
+                    const httpsUrl = urlStr.replace(/^http:\/\//i, 'https://').replace(/:80(\/|$)/, '$1');
+                    try {
+                        const rHttps = await _origFetch(httpsUrl, _makeAttemptOptions(options, 15000));
+                        if (rHttps.ok) return rHttps;
+                    } catch(e) {}
+                }
+                return _origFetch(url, options);
             }
 
             // 3. Web browser on HTTPS (e.g. GitHub Pages https://):
-            // If target is HTTP, direct fetch triggers Mixed Content error in HTTPS browsers.
-            if (window.location.protocol === 'http:' || urlStr.startsWith('https:')) {
+            // 3a. Personal Cloudflare Worker Proxy Relay (fastest & 100% reliable if configured)
+            const cloudProxy = getCloudProxyUrl();
+            if (cloudProxy && !urlStr.startsWith(cloudProxy)) {
+                try {
+                    const cRes = await _origFetch(`${cloudProxy}/?url=${encodeURIComponent(urlStr)}`, _makeAttemptOptions(options, 25000));
+                    if (cRes.ok) return cRes;
+                } catch(e) {}
+            }
+
+            // 3b. Direct fetch if same protocol or HTTPS target
+            if (window.location.protocol === 'http:' || urlStr.startsWith('https://')) {
                 try {
                     const directRes = await _origFetch(url, _makeAttemptOptions(options, 15000));
                     if (directRes.ok) return directRes;
                 } catch(e) {}
+            } else if (urlStr.startsWith('http://')) {
+                // Auto-try HTTPS upgrade on HTTPS pages in case provider supports SSL + CORS
+                const httpsUpgraded = urlStr.replace(/^http:\/\//i, 'https://').replace(/:80(\/|$)/, '$1');
+                try {
+                    const upRes = await _origFetch(httpsUpgraded, _makeAttemptOptions(options, 8000));
+                    if (upRes.ok) return upRes;
+                } catch(e) {}
             }
 
-            // 4. Try robust CORS proxies for Web with fresh per-proxy timeouts
+            // 4. Fallback CORS proxies for Web
             const webProxies = [
                 `https://cors.eu.org/${urlStr}`,
                 `https://corsproxy.io/?${encodeURIComponent(urlStr)}`,
@@ -3373,7 +3488,7 @@
             ];
             for (const pUrl of webProxies) {
                 try {
-                    const pRes = await _origFetch(pUrl, _makeAttemptOptions(options, 22000));
+                    const pRes = await _origFetch(pUrl, _makeAttemptOptions(options, 15000));
                     if (pRes.ok) return pRes;
                 } catch(e) {}
             }
@@ -4616,7 +4731,15 @@
 
         function updateTopBarServerName() {
             const srv = getActiveServer();
-            document.getElementById('activeServerBadge').innerText = srv.name;
+            const srvName = (srv && srv.name) ? srv.name : 'WavePro Server';
+            const badge = document.getElementById('activeServerBadge');
+            if (badge) badge.innerText = srvName;
+            const footerSrv = document.getElementById('iboActiveServerName');
+            if (footerSrv) footerSrv.innerText = srvName;
+            const homeSrv = document.getElementById('homeServerName');
+            if (homeSrv) homeSrv.innerText = srvName;
+            const homeBadge = document.getElementById('homeServerNameBadge');
+            if (homeBadge) homeBadge.innerText = srvName;
         }
 
         function openServerManager() {
@@ -4754,6 +4877,7 @@
             closeServerManager();
             closeAddPlaylistModal();
             if (typeof updateWifiModeUI === 'function') updateWifiModeUI();
+            if (typeof updateCloudProxyUI === 'function') updateCloudProxyUI();
             const modal = document.getElementById('modalSettings');
             if (modal) {
                 modal.style.display = 'flex';
@@ -4800,32 +4924,35 @@
             currentAddPlaylistTab = tab;
             const tabM3u = document.getElementById('tabAddM3u');
             const tabXc = document.getElementById('tabAddXc');
+            const tabFile = document.getElementById('tabAddFile');
             const formM3u = document.getElementById('formViewAddM3u');
             const formXc = document.getElementById('formViewAddXc');
+            const formFile = document.getElementById('formViewAddFile');
             const titleEl = document.getElementById('addPlaylistHeaderTitle');
 
             hideAddPlaylistStatus();
 
+            if (tabM3u) tabM3u.className = 'ibo-playlist-tab-btn' + (tab === 'm3u' ? ' active' : '');
+            if (tabXc) tabXc.className = 'ibo-playlist-tab-btn' + (tab === 'xc' ? ' active' : '');
+            if (tabFile) tabFile.className = 'ibo-playlist-tab-btn' + (tab === 'file' ? ' active' : '');
+            if (formM3u) formM3u.style.display = (tab === 'm3u') ? 'block' : 'none';
+            if (formXc) formXc.style.display = (tab === 'xc') ? 'block' : 'none';
+            if (formFile) formFile.style.display = (tab === 'file') ? 'block' : 'none';
+
             if (tab === 'm3u') {
-                if (tabM3u) tabM3u.className = 'ibo-playlist-tab-btn active';
-                if (tabXc) tabXc.className = 'ibo-playlist-tab-btn';
-                if (formM3u) formM3u.style.display = 'block';
-                if (formXc) formXc.style.display = 'none';
-                if (titleEl) titleEl.innerText = 'Add Playlist';
+                if (titleEl) titleEl.innerText = getTranslation('tab_m3u') || 'Add Playlist';
                 setTimeout(() => {
                     const inp = document.getElementById('inputAddM3uName');
                     if (inp) inp.focus();
                 }, 60);
-            } else {
-                if (tabM3u) tabM3u.className = 'ibo-playlist-tab-btn';
-                if (tabXc) tabXc.className = 'ibo-playlist-tab-btn active';
-                if (formM3u) formM3u.style.display = 'none';
-                if (formXc) formXc.style.display = 'block';
-                if (titleEl) titleEl.innerText = 'Add XC Playlist';
+            } else if (tab === 'xc') {
+                if (titleEl) titleEl.innerText = getTranslation('tab_xc') || 'Add XC Playlist';
                 setTimeout(() => {
                     const inp = document.getElementById('inputAddXcName');
                     if (inp) inp.focus();
                 }, 60);
+            } else {
+                if (titleEl) titleEl.innerText = getTranslation('tab_file') || 'Upload File';
             }
         }
 
@@ -4845,21 +4972,31 @@
             }
         }
 
+        function cleanServerInput(val) {
+            return String(val || '')
+                .replace(/[\u200B-\u200D\uFEFF\r\n\t]/g, '')
+                .replace(/&amp;/gi, '&')
+                .trim();
+        }
+
         async function submitAddM3uForm() {
             const btn = document.getElementById('btnSubmitM3u');
-            const nameInput = document.getElementById('inputAddM3uName').value.trim();
-            const urlInput = document.getElementById('inputAddM3uUrl').value.trim();
+            const nameInput = cleanServerInput(document.getElementById('inputAddM3uName').value);
+            let urlInput = cleanServerInput(document.getElementById('inputAddM3uUrl').value);
 
             if (!urlInput) {
                 showAddPlaylistStatus('Please enter a valid playlist URL (.m3u or .m3u8).', true);
                 return;
+            }
+            if (!/^https?:\/\//i.test(urlInput)) {
+                urlInput = 'http://' + urlInput;
             }
 
             btn.disabled = true;
             btn.innerText = 'Connecting...';
             hideAddPlaylistStatus();
 
-            // Check if user pasted an Xtream link (contains ?username=...&password=...)
+            // Check if user pasted an Xtream link (contains ?username=...&password=... or /live/user/pass/)
             const xtreamInfo = extractXtreamFromUrl(urlInput);
             let newSrv = null;
             let displayName = nameInput;
@@ -4880,10 +5017,10 @@
                 };
             } else {
                 if (!displayName) {
-                    try { displayName = new URL(urlInput.startsWith('http') ? urlInput : 'http://' + urlInput).hostname; } catch(e) { displayName = 'M3U Playlist ' + (getSavedServers().length + 1); }
+                    try { displayName = new URL(urlInput).hostname; } catch(e) { displayName = 'M3U Playlist ' + (getSavedServers().length + 1); }
                 }
                 let hostOrigin = '';
-                try { hostOrigin = new URL(urlInput.startsWith('http') ? urlInput : 'http://' + urlInput).origin; } catch(e) {}
+                try { hostOrigin = new URL(urlInput).origin; } catch(e) {}
                 newSrv = {
                     id: 'srv_' + Date.now(),
                     name: displayName,
@@ -4900,24 +5037,33 @@
             servers.forEach(s => s.isActive = false);
             servers.push(newSrv);
             localStorage.setItem(STORAGE_SERVERS, JSON.stringify(servers));
+            if (typeof WaveProCacheDB !== 'undefined') WaveProCacheDB.clearAll();
 
-            showAddPlaylistStatus('Playlist added successfully! Connecting...', false);
+            showAddPlaylistStatus('Playlist saved! Connecting to server...', false);
 
             setTimeout(() => {
                 btn.disabled = false;
-                btn.innerText = 'SUBMIT';
+                btn.innerText = getTranslation('btn_save_connect') || 'SUBMIT';
                 closeAddPlaylistModal();
                 switchActiveServer(newSrv.id);
                 openLiveTv();
-            }, 400);
+            }, 350);
         }
 
         async function submitAddXcForm() {
             const btn = document.getElementById('btnSubmitXc');
-            const nameInput = document.getElementById('inputAddXcName').value.trim();
-            const hostInput = document.getElementById('inputAddXcHost').value.trim();
-            const userInput = document.getElementById('inputAddXcUser').value.trim();
-            const passInput = document.getElementById('inputAddXcPass').value.trim();
+            const nameInput = cleanServerInput(document.getElementById('inputAddXcName').value);
+            let hostInput = cleanServerInput(document.getElementById('inputAddXcHost').value);
+            let userInput = cleanServerInput(document.getElementById('inputAddXcUser').value);
+            let passInput = cleanServerInput(document.getElementById('inputAddXcPass').value);
+
+            // Auto-extract if user pasted an entire M3U/Xtream URL into the Host field
+            const extractedFromHost = extractXtreamFromUrl(hostInput);
+            if (extractedFromHost) {
+                hostInput = extractedFromHost.host;
+                if (!userInput) userInput = extractedFromHost.user;
+                if (!passInput) passInput = extractedFromHost.pass;
+            }
 
             if (!hostInput) {
                 showAddPlaylistStatus('Please enter Server Host URL (e.g. http://server.com:8080).', true);
@@ -4949,7 +5095,7 @@
                 host: normalizedHost,
                 user: userInput,
                 pass: passInput,
-                url: '',
+                url: extractedFromHost ? extractedFromHost.originalUrl : '',
                 isActive: true
             };
 
@@ -4957,17 +5103,74 @@
             servers.forEach(s => s.isActive = false);
             servers.push(newSrv);
             localStorage.setItem(STORAGE_SERVERS, JSON.stringify(servers));
+            if (typeof WaveProCacheDB !== 'undefined') WaveProCacheDB.clearAll();
 
-            showAddPlaylistStatus('Xtream account saved successfully! Connecting...', false);
+            showAddPlaylistStatus('Xtream account saved! Connecting...', false);
 
             setTimeout(() => {
                 btn.disabled = false;
-                btn.innerText = 'SUBMIT';
+                btn.innerText = getTranslation('btn_save_connect') || 'SUBMIT';
                 closeAddPlaylistModal();
                 switchActiveServer(newSrv.id);
                 openLiveTv();
-            }, 400);
+            }, 350);
         }
+
+        function submitAddFileForm() {
+            const btn = document.getElementById('btnSubmitFile');
+            const nameInput = cleanServerInput(document.getElementById('inputAddFileName').value);
+            const fileInput = document.getElementById('inputAddM3uFile');
+            if (!fileInput || !fileInput.files || fileInput.files.length === 0) {
+                showAddPlaylistStatus('Please choose a .m3u or .m3u8 file from your device.', true);
+                return;
+            }
+
+            const file = fileInput.files[0];
+            btn.disabled = true;
+            btn.innerText = 'Loading...';
+
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                const channels = parseM3uSimple(e.target.result);
+                if (!channels || channels.length === 0) {
+                    showAddPlaylistStatus('No valid channels found in this M3U file.', true);
+                    btn.disabled = false;
+                    btn.innerText = getTranslation('btn_save_connect') || 'SUBMIT';
+                    return;
+                }
+                const displayName = nameInput || file.name.replace(/\.[^/.]+$/, '');
+                const servers = getSavedServers();
+                servers.forEach(s => s.isActive = false);
+
+                const newSrv = {
+                    id: 'srv_' + Date.now(),
+                    name: displayName,
+                    type: 'file',
+                    fileName: file.name,
+                    isActive: true
+                };
+                servers.push(newSrv);
+                localStorage.setItem(STORAGE_SERVERS, JSON.stringify(servers));
+                cacheM3uChannels(channels, newSrv);
+                window._localM3uCats = categoriesData.live;
+
+                showAddPlaylistStatus(`Loaded ${channels.length} channels! Opening...`, false);
+                setTimeout(() => {
+                    btn.disabled = false;
+                    btn.innerText = getTranslation('btn_save_connect') || 'SUBMIT';
+                    closeAddPlaylistModal();
+                    switchActiveServer(newSrv.id);
+                    openLiveTv();
+                }, 350);
+            };
+            reader.onerror = function() {
+                showAddPlaylistStatus('Could not read the selected file.', true);
+                btn.disabled = false;
+                btn.innerText = getTranslation('btn_save_connect') || 'SUBMIT';
+            };
+            reader.readAsText(file);
+        }
+        window.submitAddFileForm = submitAddFileForm;
 
         window.openSettingsModal = openSettingsModal;
         window.closeSettingsModal = closeSettingsModal;
@@ -5185,42 +5388,42 @@
             box.style.border = isError ? '1px solid rgba(239, 68, 68, 0.3)' : '1px solid rgba(16, 185, 129, 0.3)';
         }
 
-        // Helper: auto-detect Xtream Codes parameters from any URL (M3U or direct link)
+        // Helper: auto-detect Xtream Codes parameters from ANY URL format
         function extractXtreamFromUrl(url) {
             if (!url) return null;
-            const str = url.trim();
+            const str = String(url).replace(/[\u200B-\u200D\uFEFF\r\n\t]/g, '').replace(/&amp;/gi, '&').trim();
             try {
-                // 1. Query parameters check: ?username=...&password=...
-                if (str.includes('username=') && str.includes('password=')) {
-                    const full = str.startsWith('http') ? str : 'http://' + str;
-                    const u = new URL(full);
-                    const user = u.searchParams.get('username');
-                    const pass = u.searchParams.get('password');
-                    const host = u.origin;
-                    if (user && pass && host) {
-                        return { host: host, user: user, pass: pass, originalUrl: str };
-                    }
+                const full = /^https?:\/\//i.test(str) ? str : 'http://' + str;
+                const u = new URL(full);
+                // 1. Query parameters (case-insensitive keys: username/user & password/pass)
+                const qp = {};
+                u.searchParams.forEach((v, k) => { qp[k.toLowerCase()] = v.trim(); });
+                const user = qp['username'] || qp['user'];
+                const pass = qp['password'] || qp['pass'];
+                if (user && pass && u.origin && u.origin !== 'null') {
+                    return { host: u.origin, user: user, pass: pass, originalUrl: full };
                 }
-                // 2. Path segment check: e.g. /live/username/password/ or /movie/username/password/
-                const pathMatch = str.match(/https?:\/\/[^\/]+(?::\d+)?\/(?:live|movie|series)\/([^\/]+)\/([^\/]+)\//i);
+                // 2. Path segment check: /live/user/pass/, /movie/user/pass/, /series/user/pass/, /playlist/user/pass/
+                const pathMatch = full.match(/https?:\/\/[^\/]+(?::\d+)?\/(?:live|movie|series|playlist)\/([^\/]+)\/([^\/]+)/i);
                 if (pathMatch) {
-                    const u = new URL(str.startsWith('http') ? str : 'http://' + str);
-                    return { host: u.origin, user: pathMatch[1], pass: pathMatch[2], originalUrl: str };
+                    return { host: u.origin, user: decodeURIComponent(pathMatch[1]), pass: decodeURIComponent(pathMatch[2]), originalUrl: full };
                 }
             } catch(e) {}
             return null;
         }
 
-        // Helper: clean & normalize server host URL
+        // Helper: clean & normalize server host URL (handles domains, IPs, ports, paths)
         function normalizeHost(raw) {
             if (!raw) return '';
-            let h = raw.trim();
+            let h = String(raw).replace(/[\u200B-\u200D\uFEFF\r\n\t]/g, '').trim();
             if (!/^https?:\/\//i.test(h)) {
                 h = 'http://' + h;
             }
             try {
                 const u = new URL(h);
-                return u.origin; // e.g. http://server.com:8080 (cleans paths like /get.php, /c, /player_api.php)
+                // Strip portal paths like /c, /get.php, /player_api.php, keeping root or custom subpath if any
+                const cleanPath = u.pathname.replace(/\/(?:c|get\.php|player_api\.php|xmltv\.php)\/?$/i, '').replace(/\/+$/, '');
+                return u.origin + cleanPath;
             } catch(e) {
                 return h.replace(/\/+$/, '');
             }
@@ -5791,26 +5994,7 @@
                     console.log('[WavePro] Xtream API category fetch failed, trying fallbacks...', e);
                 }
 
-                // Attempt B: Automatic M3U Plus fallback (Live TV only)
-                if ((!loadedCats || loadedCats.length === 0) && sec === 'live') {
-                    container.innerHTML = '<div style="padding: 14px; text-align: center; color: #38bdf8; font-size: 0.8rem;">Loading channels via M3U Engine...</div>';
-                    try {
-                        const m3uUrl = srv.url || `${hostClean}/get.php?username=${encodeURIComponent(srv.user)}&password=${encodeURIComponent(srv.pass)}&type=m3u_plus&output=ts`;
-                        const res = await fetch(m3uUrl, { signal: AbortSignal.timeout(45000) });
-                        if (res.ok) {
-                            const text = await res.text();
-                            const channels = parseM3uSimple(text);
-                            if (channels && channels.length > 0) {
-                                cacheM3uChannels(channels, srv);
-                                loadedCats = categoriesData[sec];
-                            }
-                        }
-                    } catch(e) {
-                        console.log('[WavePro] M3U fallback failed:', e);
-                    }
-                }
-
-                // Attempt C: Direct stream fetch with smart category clustering (Robust 35s timeout)
+                // Attempt B: Direct stream fetch BEFORE heavy M3U (faster & lower bandwidth)
                 if (!loadedCats || loadedCats.length === 0) {
                     container.innerHTML = `<div style="padding: 14px; text-align: center; color: #38bdf8; font-size: 0.8rem;">Loading ${sec.toUpperCase()} catalog from server...</div>`;
                     try {
@@ -5842,6 +6026,34 @@
                     }
                 }
 
+                // Attempt C: Automatic M3U Plus fallback (tries m3u_plus ts, m3u_plus hls, and standard m3u)
+                if (!loadedCats || loadedCats.length === 0) {
+                    container.innerHTML = '<div style="padding: 14px; text-align: center; color: #38bdf8; font-size: 0.8rem;">Loading channels via M3U Engine...</div>';
+                    const m3uCandidates = [];
+                    if (srv.url) m3uCandidates.push(srv.url);
+                    m3uCandidates.push(
+                        `${hostClean}/get.php?username=${encodeURIComponent(srv.user)}&password=${encodeURIComponent(srv.pass)}&type=m3u_plus&output=ts`,
+                        `${hostClean}/get.php?username=${encodeURIComponent(srv.user)}&password=${encodeURIComponent(srv.pass)}&type=m3u_plus&output=m3u8`,
+                        `${hostClean}/get.php?username=${encodeURIComponent(srv.user)}&password=${encodeURIComponent(srv.pass)}&type=m3u`
+                    );
+                    for (const m3uUrl of m3uCandidates) {
+                        try {
+                            const res = await fetch(m3uUrl, { signal: AbortSignal.timeout(45000) });
+                            if (res.ok) {
+                                const text = await res.text();
+                                const channels = parseM3uSimple(text);
+                                if (channels && channels.length > 0) {
+                                    cacheM3uChannels(channels, srv);
+                                    loadedCats = categoriesData[sec];
+                                    if (loadedCats && loadedCats.length > 0) break;
+                                }
+                            }
+                        } catch(e) {
+                            console.log('[WavePro] M3U fallback failed:', m3uUrl, e);
+                        }
+                    }
+                }
+
                 if (loadedCats && loadedCats.length > 0) {
                     categoriesData[sec] = loadedCats;
                     if (typeof WaveProCacheDB !== 'undefined') WaveProCacheDB.set(cacheKeyCats, loadedCats);
@@ -5851,13 +6063,19 @@
                     updateDashboardCounters();
                     return;
                 } else {
+                    const isHttpsHttpMismatch = (window.location.protocol === 'https:' && hostClean.startsWith('http://') && !getCloudProxyUrl());
+                    const reasonHtml = isHttpsHttpMismatch
+                        ? `<div style="font-size: 0.72rem; color: #cbd5e1; margin-top: 6px; line-height: 1.4;">Safari / HTTPS browser blocked unencrypted <b>http://</b> server.<br>Use <b>WavePro APK</b> (Android), <b>Windows App</b>, or set a free Cloud Relay Proxy.</div>
+                           <button class="btn-action-sm" style="margin-top: 8px; background: #7c3aed;" onclick="configureCloudProxy()">⚙️ Set Web/iOS Relay Proxy</button>`
+                        : `<div style="font-size: 0.72rem; color: var(--text-muted); margin-top: 4px;">Please check host, username, port, or network.</div>`;
                     container.innerHTML = `
                         <div style="padding: 16px; text-align: center; color: #f59e0b; font-size: 0.82rem; line-height: 1.5;">
                             <div>⚠️ Could not reach server streams.</div>
-                            <div style="font-size: 0.72rem; color: var(--text-muted); margin-top: 4px;">Please check host, username, or port.</div>
-                            <button class="btn-action-sm" style="margin-top: 10px; background: var(--accent-blue);" onclick="openServerManager()">
-                                📂 Edit / Switch Server
-                            </button>
+                            ${reasonHtml}
+                            <div style="display: flex; gap: 6px; justify-content: center; flex-wrap: wrap; margin-top: 10px;">
+                                <button class="btn-action-sm" style="background: var(--accent-blue);" onclick="switchSection(currentSection)">🔄 Retry</button>
+                                <button class="btn-action-sm" style="background: rgba(255,255,255,0.12);" onclick="openServerManager()">📂 Edit Server</button>
+                            </div>
                         </div>
                     `;
                 }
@@ -5899,22 +6117,32 @@
         function parseM3uSimple(text) {
             const list = [];
             if (!text) return list;
-            const lines = text.split('\n');
+            const lines = text.split(/\r?\n/);
             let curr = null;
             for (let i = 0; i < lines.length; i++) {
                 const line = lines[i].trim();
-                if (line.startsWith('#EXTINF:')) {
-                    curr = { name: 'Channel', group: 'General', stream_url: '', logo: '' };
+                if (!line) continue;
+                if (/^#EXTINF:/i.test(line)) {
+                    curr = { name: 'Channel', group: 'General', stream_url: '', logo: '', stream_icon: '' };
                     const commaIdx = line.lastIndexOf(',');
-                    if (commaIdx !== -1) curr.name = line.substring(commaIdx + 1).trim();
-                    const gMatch = line.match(/group-title="([^"]+)"/i);
+                    if (commaIdx !== -1) curr.name = line.substring(commaIdx + 1).trim() || 'Channel';
+                    const gMatch = line.match(/group-title\s*=\s*["']([^"']+)["']/i);
                     if (gMatch) curr.group = gMatch[1].trim();
-                    const logoMatch = line.match(/tvg-logo="([^"]+)"/i);
-                    if (logoMatch) curr.logo = logoMatch[1].trim();
-                } else if (line && !line.startsWith('#') && curr) {
-                    curr.stream_url = line;
-                    list.push(curr);
-                    curr = null;
+                    const logoMatch = line.match(/tvg-logo\s*=\s*["']([^"']+)["']/i);
+                    if (logoMatch) {
+                        curr.logo = logoMatch[1].trim();
+                        curr.stream_icon = curr.logo;
+                    }
+                } else if (/^#EXTGRP:/i.test(line) && curr) {
+                    const grp = line.substring(8).trim();
+                    if (grp) curr.group = grp;
+                } else if (!line.startsWith('#')) {
+                    if (/^(https?|rtmp|rtsp|udp|mms):\/\//i.test(line) || curr) {
+                        const item = curr || { name: line.split('/').pop().split('?')[0] || 'Channel', group: 'General', stream_url: '', logo: '', stream_icon: '' };
+                        item.stream_url = line;
+                        list.push(item);
+                        curr = null;
+                    }
                 }
             }
             return list;
@@ -6259,6 +6487,13 @@
             const isLocal = window.location.hostname === '127.0.0.1' || window.location.hostname === 'localhost';
             if (isLocal) {
                 return `/proxy?url=${encodeURIComponent(rawUrl)}`;
+            }
+            // If running on HTTPS Web/iOS with a custom Cloudflare Worker relay configured, route HTTP streams through it
+            if (window.location.protocol.startsWith('http') && rawUrl.startsWith('http://')) {
+                const cloudProxy = (typeof getCloudProxyUrl === 'function') ? getCloudProxyUrl() : '';
+                if (cloudProxy) {
+                    return `${cloudProxy}/?url=${encodeURIComponent(rawUrl)}`;
+                }
             }
             return rawUrl;
         }
@@ -7181,6 +7416,7 @@
             }
             applyLanguage();
             if (typeof updateWifiModeUI === 'function') updateWifiModeUI();
+            if (typeof updateCloudProxyUI === 'function') updateCloudProxyUI();
             const mac = getMyDeviceMac();
             const topbarMacEl = document.getElementById('topbarDevMac');
             if (topbarMacEl) topbarMacEl.innerText = mac;
