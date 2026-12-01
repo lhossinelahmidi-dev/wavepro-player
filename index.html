@@ -3412,88 +3412,91 @@
         }
         window.configureCloudProxy = configureCloudProxy;
 
+        window._hasApiProxy = window.location.hostname.endsWith('.vercel.app') || window.location.hostname.endsWith('.netlify.app');
+        window._apiProxyChecked = false;
+        (function probeVercelApiProxy() {
+            if (!window.location.protocol.startsWith('http')) return;
+            const h = window.location.hostname;
+            if (h === '127.0.0.1' || h === 'localhost' || h.endsWith('.github.io')) return;
+            _origFetch('/api/proxy?ping=1', { signal: AbortSignal.timeout ? AbortSignal.timeout(2500) : undefined })
+                .then(r => { if (r.ok) window._hasApiProxy = true; })
+                .catch(() => {})
+                .finally(() => { window._apiProxyChecked = true; });
+        })();
+
+        function getBackendProxyPrefix() {
+            const h = window.location.hostname;
+            if (h === '127.0.0.1' || h === 'localhost') {
+                return '/proxy?url=';
+            }
+            if (window._hasApiProxy || h.endsWith('.vercel.app')) {
+                return '/api/proxy?url=';
+            }
+            const cloudProxy = getCloudProxyUrl();
+            if (cloudProxy) {
+                return `${cloudProxy}/?url=`;
+            }
+            return '';
+        }
+
         window.fetch = async function(url, options = {}) {
             const urlStr = typeof url === 'string' ? url : (url && url.url ? url.url : '');
             if (!urlStr || urlStr.startsWith('data:') || urlStr.startsWith('blob:')) {
                 return _origFetch(url, options);
             }
 
-            // Do not double-proxy internal or relative asset requests
+            // Do not double-proxy internal, same-origin, or relative asset requests
             if (!/^https?:\/\//i.test(urlStr)) {
                 return _origFetch(url, options);
             }
+            try {
+                if (new URL(urlStr).origin === window.location.origin) {
+                    return _origFetch(url, options);
+                }
+            } catch(e) {}
 
-            // 1. Local desktop server (127.0.0.1 or localhost): use Python /proxy
-            const isLocal = window.location.hostname === '127.0.0.1' || window.location.hostname === 'localhost';
-            if (isLocal) {
-                const proxyUrl = `/proxy?url=${encodeURIComponent(urlStr)}`;
+            // 1. Local PC (/proxy) or Vercel Edge Proxy (/api/proxy) or Custom Cloudflare Worker
+            const proxyPrefix = getBackendProxyPrefix();
+            if (proxyPrefix && !urlStr.startsWith(proxyPrefix)) {
+                const proxiedUrl = proxyPrefix + encodeURIComponent(urlStr);
                 try {
-                    const res = await _origFetch(proxyUrl, options);
+                    const res = await _origFetch(proxiedUrl, _makeAttemptOptions(options, 22000));
                     if (res.ok) return res;
                 } catch(e) {}
-                return _origFetch(url, options);
             }
 
             // 2. Android APK / file:/// protocol: native WebView handles CORS & mixed content directly!
             if (window.location.protocol === 'file:') {
                 try {
-                    const r1 = await _origFetch(url, _makeAttemptOptions(options, 22000));
+                    const r1 = await _origFetch(url, _makeAttemptOptions(options, 20000));
                     if (r1.ok) return r1;
-                } catch(e) {}
-                // Retry once (or try HTTPS<->HTTP swap if primary protocol failed)
-                try {
-                    const r2 = await _origFetch(url, _makeAttemptOptions(options, 25000));
-                    if (r2.ok) return r2;
                 } catch(e) {}
                 if (urlStr.startsWith('http://')) {
                     const httpsUrl = urlStr.replace(/^http:\/\//i, 'https://').replace(/:80(\/|$)/, '$1');
                     try {
-                        const rHttps = await _origFetch(httpsUrl, _makeAttemptOptions(options, 15000));
+                        const rHttps = await _origFetch(httpsUrl, _makeAttemptOptions(options, 12000));
                         if (rHttps.ok) return rHttps;
                     } catch(e) {}
                 }
-                return _origFetch(url, options);
+                return _origFetch(url, _makeAttemptOptions(options, 20000));
             }
 
-            // 3. Web browser on HTTPS (e.g. GitHub Pages https://):
-            // 3a. Personal Cloudflare Worker Proxy Relay (fastest & 100% reliable if configured)
-            const cloudProxy = getCloudProxyUrl();
-            if (cloudProxy && !urlStr.startsWith(cloudProxy)) {
-                try {
-                    const cRes = await _origFetch(`${cloudProxy}/?url=${encodeURIComponent(urlStr)}`, _makeAttemptOptions(options, 25000));
-                    if (cRes.ok) return cRes;
-                } catch(e) {}
-            }
-
-            // 3b. Direct fetch if same protocol or HTTPS target
+            // 3. Static HTTPS Web browser without backend proxy (e.g. GitHub Pages):
+            // Fast 5s check (direct HTTPS or auto-upgraded HTTPS), NEVER hang for minutes on dead public proxies!
             if (window.location.protocol === 'http:' || urlStr.startsWith('https://')) {
                 try {
-                    const directRes = await _origFetch(url, _makeAttemptOptions(options, 15000));
+                    const directRes = await _origFetch(url, _makeAttemptOptions(options, 8000));
                     if (directRes.ok) return directRes;
                 } catch(e) {}
             } else if (urlStr.startsWith('http://')) {
-                // Auto-try HTTPS upgrade on HTTPS pages in case provider supports SSL + CORS
                 const httpsUpgraded = urlStr.replace(/^http:\/\//i, 'https://').replace(/:80(\/|$)/, '$1');
                 try {
-                    const upRes = await _origFetch(httpsUpgraded, _makeAttemptOptions(options, 8000));
+                    const upRes = await _origFetch(httpsUpgraded, _makeAttemptOptions(options, 5000));
                     if (upRes.ok) return upRes;
                 } catch(e) {}
             }
 
-            // 4. Fallback CORS proxies for Web
-            const webProxies = [
-                `https://cors.eu.org/${urlStr}`,
-                `https://corsproxy.io/?${encodeURIComponent(urlStr)}`,
-                `https://api.allorigins.win/raw?url=${encodeURIComponent(urlStr)}`
-            ];
-            for (const pUrl of webProxies) {
-                try {
-                    const pRes = await _origFetch(pUrl, _makeAttemptOptions(options, 15000));
-                    if (pRes.ok) return pRes;
-                } catch(e) {}
-            }
-
-            return _origFetch(url, options);
+            throw new Error('Blocked by browser HTTPS/CORS policy (needs /api/proxy on Vercel or Android APK)');
         };
 
         // ==========================================================================
@@ -5643,13 +5646,16 @@
             const p = encodeURIComponent(pass);
 
             let stdData = null;
+            let blockedByBrowser = false;
             try {
                 const res = await fetch(`${hostClean}/player_api.php?username=${u}&password=${p}&action=${action}`, { signal: AbortSignal.timeout(25000) });
                 if (res.ok) stdData = await res.json();
-            } catch(e) {}
+            } catch(e) {
+                if (e && String(e.message).includes('HTTPS/CORS')) blockedByBrowser = true;
+            }
 
             let p0Data = null;
-            if (!Array.isArray(stdData) || stdData.length === 0) {
+            if (!blockedByBrowser && (!Array.isArray(stdData) || stdData.length === 0)) {
                 try {
                     const res0 = await fetch(`${hostClean}/player_api.php?username=${u}&password=${p}&action=${action}&parent_id=0`, { signal: AbortSignal.timeout(25000) });
                     if (res0.ok) p0Data = await res0.json();
@@ -5994,8 +6000,11 @@
                     console.log('[WavePro] Xtream API category fetch failed, trying fallbacks...', e);
                 }
 
+                // Check if static HTTPS browser has NO proxy backend for an HTTP server -> fail fast in 5s instead of spinning
+                const canProxyHttp = (window.location.protocol === 'file:' || window.location.protocol === 'http:' || Boolean(getBackendProxyPrefix()) || hostClean.startsWith('https://'));
+
                 // Attempt B: Direct stream fetch BEFORE heavy M3U (faster & lower bandwidth)
-                if (!loadedCats || loadedCats.length === 0) {
+                if (canProxyHttp && (!loadedCats || loadedCats.length === 0)) {
                     container.innerHTML = `<div style="padding: 14px; text-align: center; color: #38bdf8; font-size: 0.8rem;">Loading ${sec.toUpperCase()} catalog from server...</div>`;
                     try {
                         const streamAction = (sec === 'live') ? 'get_live_streams' : (sec === 'vod' ? 'get_vod_streams' : 'get_series');
@@ -6027,7 +6036,7 @@
                 }
 
                 // Attempt C: Automatic M3U Plus fallback (tries m3u_plus ts, m3u_plus hls, and standard m3u)
-                if (!loadedCats || loadedCats.length === 0) {
+                if (canProxyHttp && (!loadedCats || loadedCats.length === 0)) {
                     container.innerHTML = '<div style="padding: 14px; text-align: center; color: #38bdf8; font-size: 0.8rem;">Loading channels via M3U Engine...</div>';
                     const m3uCandidates = [];
                     if (srv.url) m3uCandidates.push(srv.url);
@@ -6063,10 +6072,10 @@
                     updateDashboardCounters();
                     return;
                 } else {
-                    const isHttpsHttpMismatch = (window.location.protocol === 'https:' && hostClean.startsWith('http://') && !getCloudProxyUrl());
+                    const isHttpsHttpMismatch = (window.location.protocol === 'https:' && hostClean.startsWith('http://') && !getBackendProxyPrefix());
                     const reasonHtml = isHttpsHttpMismatch
-                        ? `<div style="font-size: 0.72rem; color: #cbd5e1; margin-top: 6px; line-height: 1.4;">Safari / HTTPS browser blocked unencrypted <b>http://</b> server.<br>Use <b>WavePro APK</b> (Android), <b>Windows App</b>, or set a free Cloud Relay Proxy.</div>
-                           <button class="btn-action-sm" style="margin-top: 8px; background: #7c3aed;" onclick="configureCloudProxy()">⚙️ Set Web/iOS Relay Proxy</button>`
+                        ? `<div style="font-size: 0.72rem; color: #cbd5e1; margin-top: 6px; line-height: 1.4;">GitHub Pages (HTTPS) blocks unencrypted <b>http://</b> servers on iPhone Safari.<br>Open the <b>Vercel Web Link</b> (with built-in Edge Proxy) or set a Relay Proxy:</div>
+                           <button class="btn-action-sm" style="margin-top: 8px; background: #7c3aed;" onclick="configureCloudProxy()">⚙️ Set Relay Proxy URL</button>`
                         : `<div style="font-size: 0.72rem; color: var(--text-muted); margin-top: 4px;">Please check host, username, port, or network.</div>`;
                     container.innerHTML = `
                         <div style="padding: 16px; text-align: center; color: #f59e0b; font-size: 0.82rem; line-height: 1.5;">
@@ -6484,16 +6493,9 @@
         function getProxiedStreamUrl(rawUrl) {
             if (!rawUrl) return '';
             if (rawUrl.startsWith('/proxy') || rawUrl.includes('/proxy?url=')) return rawUrl;
-            const isLocal = window.location.hostname === '127.0.0.1' || window.location.hostname === 'localhost';
-            if (isLocal) {
-                return `/proxy?url=${encodeURIComponent(rawUrl)}`;
-            }
-            // If running on HTTPS Web/iOS with a custom Cloudflare Worker relay configured, route HTTP streams through it
-            if (window.location.protocol.startsWith('http') && rawUrl.startsWith('http://')) {
-                const cloudProxy = (typeof getCloudProxyUrl === 'function') ? getCloudProxyUrl() : '';
-                if (cloudProxy) {
-                    return `${cloudProxy}/?url=${encodeURIComponent(rawUrl)}`;
-                }
+            const proxyPrefix = (typeof getBackendProxyPrefix === 'function') ? getBackendProxyPrefix() : '';
+            if (proxyPrefix) {
+                return `${proxyPrefix}${encodeURIComponent(rawUrl)}`;
             }
             return rawUrl;
         }
@@ -6682,19 +6684,25 @@
                     return c && (c.saveData || ['slow-2g', '2g', '3g'].includes(c.effectiveType) || (c.downlink > 0 && c.downlink < 3.0));
                 } catch(e) { return false; }
             })();
-            const preferHlsLive = (wifiMode === 'eco') || (wifiMode === 'auto' && detectedSlowConn);
+            const mpegtsSupported = !!(window.mpegts && window.mpegts.isSupported());
+            // iOS Safari cannot play raw .ts streams natively (no MSE); always use HLS (.m3u8) when mpegts.js isn't supported
+            const preferHlsLive = !mpegtsSupported || (wifiMode === 'eco') || (wifiMode === 'auto' && detectedSlowConn);
 
             if (item.stream_url) {
                 // Direct M3U URL
                 rawStreamUrl = item.stream_url;
-                // Auto-append .ts if M3U channel URL has no container extension
+                // Auto-append .ts (or .m3u8 on iOS Safari) if M3U channel URL has no container extension
                 if (!/\.(ts|m3u8|mp4|mkv|avi|webm)($|\?)/i.test(rawStreamUrl)) {
                     if (currentSection === 'live' || rawStreamUrl.includes('/live/') || /\/\w+\/\w+\/\d+($|\?)/i.test(rawStreamUrl)) {
-                        rawStreamUrl = rawStreamUrl.includes('?') ? rawStreamUrl.replace('?', '.ts?') : rawStreamUrl + '.ts';
+                        const ext = mpegtsSupported ? '.ts' : '.m3u8';
+                        rawStreamUrl = rawStreamUrl.includes('?') ? rawStreamUrl.replace('?', ext + '?') : rawStreamUrl + ext;
                     }
+                } else if (!mpegtsSupported && currentSection === 'live' && /\.ts($|\?)/i.test(rawStreamUrl)) {
+                    // Convert Xtream .ts -> .m3u8 automatically on iPhone/iPad Safari so native HLS plays!
+                    rawStreamUrl = rawStreamUrl.replace(/\.ts($|\?)/i, '.m3u8$1');
                 }
                 if (rawStreamUrl.includes('.m3u8')) streamFormat = 'hls';
-                else if (rawStreamUrl.includes('.ts') || rawStreamUrl.includes('/live/') || currentSection === 'live') streamFormat = 'mpegts';
+                else if (rawStreamUrl.includes('.ts') || rawStreamUrl.includes('/live/') || currentSection === 'live') streamFormat = mpegtsSupported ? 'mpegts' : 'hls';
                 else streamFormat = 'direct';
             } else if (srv.type === 'xtream' || (srv.host && srv.user && srv.pass)) {
                 const hostClean = (srv.host || '').replace(/\/+$/, '');

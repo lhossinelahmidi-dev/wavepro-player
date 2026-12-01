@@ -1,4 +1,4 @@
-const CACHE_NAME = 'wavepro-v2.5';
+const CACHE_NAME = 'wavepro-v2.6';
 const STATIC_ASSETS = [
     './index.html',
     './manifest.json',
@@ -32,7 +32,7 @@ self.addEventListener('activate', (e) => {
 self.addEventListener('fetch', (e) => {
     // Only cache static files, never IPTV streams, API calls, or proxies
     const url = e.request.url;
-    if (e.request.method !== 'GET' || url.includes('/proxy') || url.includes('player_api.php') || url.includes('get.php') || url.includes('.m3u') || url.includes('.ts') || url.includes('.m3u8') || url.includes('.mp4') || url.includes('.mkv')) {
+    if (e.request.method !== 'GET' || url.includes('/proxy') || url.includes('/api/') || url.includes('player_api.php') || url.includes('get.php') || url.includes('.m3u') || url.includes('.ts') || url.includes('.m3u8') || url.includes('.mp4') || url.includes('.mkv')) {
         return;
     }
     // Stale-while-revalidate: Instant load even on slow/weak WiFi while updating in background
