@@ -3459,7 +3459,7 @@
             }
 
             // Do not double-proxy internal, same-origin, already-proxied, or relative asset requests
-            if (!/^https?:\/\//i.test(urlStr) || urlStr.includes('/api/proxy?url=') || urlStr.includes('/proxy?url=')) {
+            if (!/^https?:\/\//i.test(urlStr) || urlStr.includes('/api/proxy?url=') || urlStr.includes('/api/node-proxy?url=') || urlStr.includes('/proxy?url=')) {
                 return _origFetch(url, options);
             }
             try {
@@ -3468,26 +3468,36 @@
                 }
             } catch(e) {}
 
-            // 1. Local PC (/proxy), Vercel Edge Proxy (/api/proxy), or Custom Cloud Proxy
+            // 1. Local PC (/proxy), Vercel Edge (/api/proxy -> Node fallback /api/node-proxy), or Custom Cloud Proxy
             const proxyPrefix = getBackendProxyPrefix();
             if (proxyPrefix) {
                 const proxiedUrl = proxyPrefix + encodeURIComponent(urlStr);
+                const nodeFallbackPrefix = proxyPrefix.includes('/api/proxy?url=')
+                    ? proxyPrefix.replace('/api/proxy?url=', '/api/node-proxy?url=')
+                    : '';
+
+                let lastRes = null;
                 let lastErr = null;
-                for (let attempt = 0; attempt < 2; attempt++) {
+                try {
+                    const res = await _origFetch(proxiedUrl, _makeAttemptOptions(options, 22000));
+                    if (res.ok) return res;
+                    lastRes = res;
+                } catch(e) {
+                    lastErr = e;
+                }
+
+                // Auto-fallback to Node.js TCP socket proxy (/api/node-proxy) if Edge proxy returned 403/502/503/504 or threw
+                if (nodeFallbackPrefix && (!lastRes || [403, 500, 502, 503, 504].includes(lastRes.status))) {
                     try {
-                        const res = await _origFetch(proxiedUrl, _makeAttemptOptions(options, 28000));
-                        if (res.ok) return res;
-                        // Retry once on transient 502/503/504 upstream hiccup
-                        if ((res.status === 502 || res.status === 503 || res.status === 504) && attempt === 0) {
-                            await new Promise(r => setTimeout(r, 600));
-                            continue;
-                        }
-                        return res;
-                    } catch(e) {
-                        lastErr = e;
-                        if (attempt === 0) await new Promise(r => setTimeout(r, 400));
+                        const nodeRes = await _origFetch(nodeFallbackPrefix + encodeURIComponent(urlStr), _makeAttemptOptions(options, 25000));
+                        if (nodeRes.ok) return nodeRes;
+                        return nodeRes;
+                    } catch(e2) {
+                        lastErr = e2;
                     }
                 }
+
+                if (lastRes) return lastRes;
                 throw lastErr || new Error('Proxy connection timed out (check network or server)');
             }
 
@@ -5767,9 +5777,13 @@
 
         function openHomeDashboard() {
             console.log('[WavePro] Navigating to Home Dashboard');
+            isUserStreaming = false;
+            if (typeof stopAllPlayers === 'function') stopAllPlayers();
             const video = document.getElementById('videoScreen');
-            if (video && !video.paused) {
+            if (video) {
                 video.pause();
+                video.removeAttribute('src');
+                video.load();
             }
             const homeSec = document.getElementById('homeDashboardSection');
             const playerSec = document.getElementById('streamPlayerSection');
@@ -6216,15 +6230,11 @@
                 }
             }
 
-            // Check if category has channels already in memory (from M3U or stream cache)
+            // Check if category has channels already in memory (from M3U or stream cache) — IBO style: list only, play on user click
             const catObj = (categoriesData[currentSection] || []).find(c => String(c.category_id) === String(catId));
             if (catObj && catObj.raw_channels && catObj.raw_channels.length > 0) {
                 activeStreamsList = catObj.raw_channels;
                 renderMediaList(catObj.raw_channels);
-                if (catObj.raw_channels.length > 0 && currentSection === 'live') {
-                    const firstPlayable = catObj.raw_channels.find(isPlayableStream) || catObj.raw_channels[0];
-                    playItem(firstPlayable);
-                }
                 return;
             }
 
@@ -6236,10 +6246,6 @@
                     if (catObj) catObj.raw_channels = cachedStreams;
                     activeStreamsList = cachedStreams;
                     renderMediaList(cachedStreams);
-                    if (currentSection === 'live') {
-                        const firstPlayable = cachedStreams.find(isPlayableStream) || cachedStreams[0];
-                        playItem(firstPlayable);
-                    }
                     return;
                 }
             }
@@ -6251,20 +6257,46 @@
                 const apiUrl = `${hostClean}/player_api.php?username=${encodeURIComponent(srv.user)}&password=${encodeURIComponent(srv.pass)}&action=${action}&category_id=${encodeURIComponent(catId)}`;
 
                 try {
-                    const res = await fetch(apiUrl, { signal: safeTimeoutSignal(30000) });
-                    if (!res.ok) {
-                        throw new Error(`Server returned HTTP ${res.status}`);
+                    let data = null;
+                    const res = await fetch(apiUrl, { signal: safeTimeoutSignal(25000) });
+                    if (res.ok) {
+                        data = await res.json();
+                    } else {
+                        // Fallback 1 (IBO style): Fetch full section catalog once and cache ALL categories offline in IndexedDB
+                        const fullUrl = `${hostClean}/player_api.php?username=${encodeURIComponent(srv.user)}&password=${encodeURIComponent(srv.pass)}&action=${action}`;
+                        const fullRes = await fetch(fullUrl, { signal: safeTimeoutSignal(30000) });
+                        if (fullRes.ok) {
+                            const fullList = await fullRes.json();
+                            if (Array.isArray(fullList) && fullList.length > 0) {
+                                const byCat = {};
+                                fullList.forEach(item => {
+                                    const cid = String(item.category_id !== undefined && item.category_id !== null ? item.category_id : '');
+                                    if (!byCat[cid]) byCat[cid] = [];
+                                    byCat[cid].push(item);
+                                });
+                                (categoriesData[currentSection] || []).forEach(c => {
+                                    const list = byCat[String(c.category_id)] || [];
+                                    if (list.length > 0) {
+                                        c.raw_channels = list;
+                                        if (typeof WaveProCacheDB !== 'undefined') {
+                                            WaveProCacheDB.set(`streams_${srv.id || srv.host || 'def'}_${currentSection}_${c.category_id}`, list);
+                                        }
+                                    }
+                                });
+                                data = byCat[String(catId)] || [];
+                            }
+                        } else {
+                            let detail = '';
+                            try { detail = (await fullRes.text()).slice(0, 80); } catch(e) {}
+                            throw new Error(`HTTP ${res.status}${detail ? ' — ' + detail : ''}`);
+                        }
                     }
-                    const data = await res.json();
+
                     if (Array.isArray(data) && data.length > 0) {
                         if (catObj) catObj.raw_channels = data;
                         if (typeof WaveProCacheDB !== 'undefined') WaveProCacheDB.set(cacheKeyStreams, data);
                         activeStreamsList = data;
                         renderMediaList(data);
-                        if (data.length > 0 && currentSection === 'live') {
-                            const firstPlayable = data.find(isPlayableStream) || data[0];
-                            playItem(firstPlayable);
-                        }
                     } else {
                         container.innerHTML = `<div style="padding: 20px; text-align: center; color: var(--text-muted); font-size: 0.82rem;">No items in this category.</div>`;
                     }
@@ -6280,14 +6312,10 @@
                     `;
                 }
             } else if (srv.type === 'm3u' || srv.type === 'file') {
-                const catObj = (categoriesData[currentSection] || []).find(c => c.category_id === catId);
+                const catObj = (categoriesData[currentSection] || []).find(c => String(c.category_id) === String(catId));
                 if (catObj && catObj.raw_channels) {
                     activeStreamsList = catObj.raw_channels;
                     renderMediaList(catObj.raw_channels);
-                    if (catObj.raw_channels.length > 0 && currentSection === 'live') {
-                        const firstPlayable = catObj.raw_channels.find(isPlayableStream) || catObj.raw_channels[0];
-                        playItem(firstPlayable);
-                    }
                 }
             }
         }
