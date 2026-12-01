@@ -4,7 +4,7 @@
   "description": "Professional IPTV Streaming Player for Live TV, Movies & Series",
   "start_url": "./index.html",
   "display": "standalone",
-  "orientation": "any",
+  "orientation": "landscape",
   "background_color": "#060913",
   "theme_color": "#0077ff",
   "icons": [
