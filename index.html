@@ -3133,16 +3133,23 @@
             }
 
             // 3. Web browser on HTTPS (e.g. GitHub Pages https://):
-            // Try direct fetch first (works for HTTPS servers or CORS-enabled streams)
+            // If target is HTTP, direct fetch triggers Mixed Content error in HTTPS browsers.
+            if (window.location.protocol === 'http:' || urlStr.startsWith('https:')) {
+                try {
+                    const directRes = await _origFetch(url, options);
+                    if (directRes.ok) return directRes;
+                } catch(e) {}
+            }
+
+            // 4. Try robust CORS proxies for Web (supports HTTP IPTV servers on HTTPS sites)
             try {
-                const directRes = await _origFetch(url, options);
-                if (directRes.ok) return directRes;
+                const pRes = await _origFetch(`https://cors.eu.org/${urlStr}`, options);
+                if (pRes.ok) return pRes;
             } catch(e) {}
 
-            // 4. Try public CORS proxy for Web
             try {
-                const pRes = await _origFetch(`https://corsproxy.io/?url=${encodeURIComponent(urlStr)}`, options);
-                if (pRes.ok) return pRes;
+                const pRes2 = await _origFetch(`https://corsproxy.io/?${encodeURIComponent(urlStr)}`, options);
+                if (pRes2.ok) return pRes2;
             } catch(e) {}
 
             return _origFetch(url, options);
