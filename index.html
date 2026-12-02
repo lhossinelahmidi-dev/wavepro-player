@@ -3368,6 +3368,14 @@
         const STORAGE_CLOUD_PROXY = 'wavepro_cloud_proxy_v1';
 
         function getCloudProxyUrl() {
+            try {
+                const urlRelay = new URLSearchParams(window.location.search).get('relay');
+                if (urlRelay && /^https?:\/\//i.test(urlRelay.trim())) {
+                    const cleanUrlRelay = urlRelay.trim().replace(/\/+$/, '');
+                    localStorage.setItem(STORAGE_CLOUD_PROXY, cleanUrlRelay);
+                    return cleanUrlRelay;
+                }
+            } catch(e) {}
             const raw = (localStorage.getItem(STORAGE_CLOUD_PROXY) || '').trim();
             return raw ? raw.replace(/\/+$/, '') : '';
         }
@@ -3438,12 +3446,13 @@
             if (h === '127.0.0.1' || h === 'localhost') {
                 return '/proxy?url=';
             }
-            if (window._hasApiProxy || h.endsWith('.vercel.app')) {
-                return '/api/proxy?url=';
-            }
+            // User/Reseller custom relay (Cloudflare Worker / personal proxy) ALWAYS takes priority to isolate IPs
             const cloudProxy = getCloudProxyUrl();
             if (cloudProxy) {
                 return `${cloudProxy}/?url=`;
+            }
+            if (window._hasApiProxy || h.endsWith('.vercel.app')) {
+                return '/api/proxy?url=';
             }
             // Fallback for static GitHub Pages / web browsers: use our deployed Vercel Edge Proxy
             if (window.location.protocol.startsWith('http')) {
@@ -3468,11 +3477,17 @@
                 }
             } catch(e) {}
 
-            // 1. Local PC (/proxy), Vercel Edge (/api/proxy -> Node fallback /api/node-proxy), or Custom Cloud Proxy
+            // 1. Local PC (/proxy), Custom Cloud Proxy, or Vercel Edge (/api/proxy -> Node fallback /api/node-proxy)
             const proxyPrefix = getBackendProxyPrefix();
             if (proxyPrefix) {
-                const proxiedUrl = proxyPrefix + encodeURIComponent(urlStr);
-                const nodeFallbackPrefix = proxyPrefix.includes('/api/proxy?url=')
+                let targetHost = '';
+                try { targetHost = new URL(urlStr).hostname; } catch(e) {}
+                const preferNode = Boolean(targetHost && window._preferNodeProxyHosts && window._preferNodeProxyHosts[targetHost]);
+                const effectivePrefix = (preferNode && proxyPrefix.includes('/api/proxy?url='))
+                    ? proxyPrefix.replace('/api/proxy?url=', '/api/node-proxy?url=')
+                    : proxyPrefix;
+                const proxiedUrl = effectivePrefix + encodeURIComponent(urlStr);
+                const nodeFallbackPrefix = (!preferNode && proxyPrefix.includes('/api/proxy?url='))
                     ? proxyPrefix.replace('/api/proxy?url=', '/api/node-proxy?url=')
                     : '';
 
@@ -3482,28 +3497,34 @@
                     const res = await _origFetch(proxiedUrl, _makeAttemptOptions(options, 22000));
                     if (res.ok) {
                         window._lastApiErrorDetail = '';
+                        window._lastUpstreamHttpStatus = res.status;
                         return res;
                     }
                     lastRes = res;
-                    window._lastApiErrorDetail = `Edge Proxy HTTP ${res.status}`;
+                    window._lastUpstreamHttpStatus = res.status;
+                    window._lastApiErrorDetail = `Proxy HTTP ${res.status}`;
                 } catch(e) {
                     lastErr = e;
-                    window._lastApiErrorDetail = e.message || 'Edge Proxy Network Error';
+                    window._lastUpstreamHttpStatus = 0;
+                    window._lastApiErrorDetail = e.message || 'Proxy Network Error';
                 }
 
-                // Auto-fallback to Node.js TCP socket proxy (/api/node-proxy) if Edge proxy returned 403/502/503/504 or threw
-                if (nodeFallbackPrefix && (!lastRes || [403, 500, 502, 503, 504].includes(lastRes.status))) {
+                // Auto-fallback to Node.js TCP socket proxy (/api/node-proxy) on any upstream block/WAF/gateway error
+                const retryStatuses = [401, 403, 404, 429, 500, 502, 503, 504, 520, 521, 522, 523, 524, 525, 526];
+                if (nodeFallbackPrefix && (!lastRes || retryStatuses.includes(lastRes.status))) {
                     try {
                         const nodeRes = await _origFetch(nodeFallbackPrefix + encodeURIComponent(urlStr), _makeAttemptOptions(options, 25000));
                         if (nodeRes.ok) {
                             window._lastApiErrorDetail = '';
-                            try {
+                            window._lastUpstreamHttpStatus = nodeRes.status;
+                            if (targetHost) {
                                 window._preferNodeProxyHosts = window._preferNodeProxyHosts || {};
-                                window._preferNodeProxyHosts[new URL(urlStr).hostname] = true;
-                            } catch(e) {}
+                                window._preferNodeProxyHosts[targetHost] = true;
+                            }
                             return nodeRes;
                         }
                         lastRes = nodeRes;
+                        window._lastUpstreamHttpStatus = nodeRes.status;
                         try {
                             const errBody = await nodeRes.clone().text();
                             window._lastApiErrorDetail = `HTTP ${nodeRes.status}: ${errBody.slice(0, 70)}`;
@@ -3512,17 +3533,19 @@
                         }
                     } catch(e2) {
                         lastErr = e2;
+                        window._lastUpstreamHttpStatus = 0;
                         window._lastApiErrorDetail = e2.message || 'Node Proxy Error';
                     }
                 }
 
-                // If both Vercel proxies got blocked/502, try direct browser HTTPS (uses client's own IP!)
-                if (urlStr.startsWith('http://') && (!lastRes || [403, 502, 503].includes(lastRes.status))) {
+                // If cloud proxies got blocked/502/429/403, try direct browser HTTPS (uses client's OWN WiFi/4G IP!)
+                if (urlStr.startsWith('http://') && (!lastRes || retryStatuses.includes(lastRes.status))) {
                     const httpsUrl = urlStr.replace(/^http:\/\//i, 'https://').replace(/:80(\/|$)/, '$1');
                     try {
                         const directHttps = await _origFetch(httpsUrl, _makeAttemptOptions(options, 6000));
                         if (directHttps.ok) {
                             window._lastApiErrorDetail = '';
+                            window._lastUpstreamHttpStatus = directHttps.status;
                             return directHttps;
                         }
                     } catch(e4) {}
@@ -5693,25 +5716,43 @@
             return idStr ? `Group ${idStr}` : (sec === 'vod' ? 'Movies' : (sec === 'series' ? 'Series' : 'General Channels'));
         }
 
-        // Universal Xtream Category Fetcher (Bandwidth-friendly for weak WiFi: single call first, parent_id=0 fallback)
+        // Universal Xtream Category Fetcher (Single clean request; avoids flooding IPTV panels)
         async function fetchXtreamCategories(hostClean, user, pass, sec) {
             const action = (sec === 'live') ? 'get_live_categories' : (sec === 'vod' ? 'get_vod_categories' : 'get_series_categories');
             const u = encodeURIComponent(user);
             const p = encodeURIComponent(pass);
+            window._lastApiBlocked = false;
 
             let stdData = null;
-            let blockedByBrowser = false;
+            let blockedOrHttpError = false;
             try {
                 const res = await fetch(`${hostClean}/player_api.php?username=${u}&password=${p}&action=${action}`, { signal: safeTimeoutSignal(25000) });
-                if (res.ok) stdData = await res.json();
+                if (res.ok) {
+                    const rawTxt = await res.text();
+                    try {
+                        stdData = JSON.parse(rawTxt);
+                    } catch(jsonErr) {
+                        blockedOrHttpError = true;
+                        window._lastApiBlocked = true;
+                        const snippet = rawTxt.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80);
+                        window._lastApiErrorDetail = snippet ? `Server returned non-JSON (${snippet})` : 'Server returned empty response (possible IP/flood block)';
+                    }
+                } else {
+                    blockedOrHttpError = true;
+                    if ([401, 403, 404, 429, 502, 503, 504, 520, 521, 522, 524].includes(res.status)) {
+                        window._lastApiBlocked = true;
+                    }
+                }
             } catch(e) {
-                if (e && String(e.message).includes('HTTPS/CORS')) blockedByBrowser = true;
+                blockedOrHttpError = true;
+                if (e && String(e.message).includes('HTTPS/CORS')) window._lastApiBlocked = true;
             }
 
             let p0Data = null;
-            if (!blockedByBrowser && (!Array.isArray(stdData) || stdData.length === 0)) {
+            // Only try parent_id=0 if server responded with valid JSON array [] (never spam if blocked/error)
+            if (!blockedOrHttpError && (!Array.isArray(stdData) || stdData.length === 0)) {
                 try {
-                    const res0 = await fetch(`${hostClean}/player_api.php?username=${u}&password=${p}&action=${action}&parent_id=0`, { signal: safeTimeoutSignal(25000) });
+                    const res0 = await fetch(`${hostClean}/player_api.php?username=${u}&password=${p}&action=${action}&parent_id=0`, { signal: safeTimeoutSignal(20000) });
                     if (res0.ok) p0Data = await res0.json();
                 } catch(e) {}
             }
@@ -6060,16 +6101,19 @@
 
                 // Check if static HTTPS browser has NO proxy backend for an HTTP server -> fail fast in 5s instead of spinning
                 const canProxyHttp = (window.location.protocol === 'file:' || window.location.protocol === 'http:' || Boolean(getBackendProxyPrefix()) || hostClean.startsWith('https://'));
+                const skipHeavyFallbacks = Boolean(window._lastApiBlocked);
 
-                // Attempt B: Direct stream fetch BEFORE heavy M3U (faster & lower bandwidth)
-                if (canProxyHttp && (!loadedCats || loadedCats.length === 0)) {
+                // Attempt B: Direct stream fetch BEFORE heavy M3U (skip if panel already returned IP/WAF block)
+                if (canProxyHttp && !skipHeavyFallbacks && (!loadedCats || loadedCats.length === 0)) {
                     container.innerHTML = `<div style="padding: 14px; text-align: center; color: #38bdf8; font-size: 0.8rem;">Loading ${sec.toUpperCase()} catalog from server...</div>`;
                     try {
                         const streamAction = (sec === 'live') ? 'get_live_streams' : (sec === 'vod' ? 'get_vod_streams' : 'get_series');
                         const streamApiUrl = `${hostClean}/player_api.php?username=${encodeURIComponent(srv.user)}&password=${encodeURIComponent(srv.pass)}&action=${streamAction}`;
                         const res = await fetch(streamApiUrl, { signal: safeTimeoutSignal(35000) });
                         if (res.ok) {
-                            const data = await res.json();
+                            const rawStreamTxt = await res.text();
+                            let data = null;
+                            try { data = JSON.parse(rawStreamTxt); } catch(je) {}
                             if (Array.isArray(data) && data.length > 0) {
                                 const idToItems = {};
                                 data.forEach(item => {
@@ -6093,31 +6137,25 @@
                     }
                 }
 
-                // Attempt C: Automatic M3U Plus fallback (tries m3u_plus ts, m3u_plus hls, and standard m3u)
-                if (canProxyHttp && (!loadedCats || loadedCats.length === 0)) {
+                // Attempt C: Single clean M3U Plus fallback (avoids triggering Xtream get.php flood ban!)
+                if (canProxyHttp && !skipHeavyFallbacks && (!loadedCats || loadedCats.length === 0)) {
                     container.innerHTML = '<div style="padding: 14px; text-align: center; color: #38bdf8; font-size: 0.8rem;">Loading channels via M3U Engine...</div>';
-                    const m3uCandidates = [];
-                    if (srv.url) m3uCandidates.push(srv.url);
-                    m3uCandidates.push(
-                        `${hostClean}/get.php?username=${encodeURIComponent(srv.user)}&password=${encodeURIComponent(srv.pass)}&type=m3u_plus&output=ts`,
-                        `${hostClean}/get.php?username=${encodeURIComponent(srv.user)}&password=${encodeURIComponent(srv.pass)}&type=m3u_plus&output=m3u8`,
-                        `${hostClean}/get.php?username=${encodeURIComponent(srv.user)}&password=${encodeURIComponent(srv.pass)}&type=m3u`
-                    );
-                    for (const m3uUrl of m3uCandidates) {
-                        try {
-                            const res = await fetch(m3uUrl, { signal: safeTimeoutSignal(45000) });
-                            if (res.ok) {
-                                const text = await res.text();
-                                const channels = parseM3uSimple(text);
-                                if (channels && channels.length > 0) {
-                                    cacheM3uChannels(channels, srv);
-                                    loadedCats = categoriesData[sec];
-                                    if (loadedCats && loadedCats.length > 0) break;
-                                }
+                    const singleM3uUrl = srv.url || `${hostClean}/get.php?username=${encodeURIComponent(srv.user)}&password=${encodeURIComponent(srv.pass)}&type=m3u_plus&output=ts`;
+                    try {
+                        const res = await fetch(singleM3uUrl, { signal: safeTimeoutSignal(45000) });
+                        if (res.ok) {
+                            const text = await res.text();
+                            const channels = parseM3uSimple(text);
+                            if (channels && channels.length > 0) {
+                                cacheM3uChannels(channels, srv);
+                                loadedCats = categoriesData[sec];
+                            } else if (text && text.trim().length > 0 && !text.includes('#EXTM3U')) {
+                                const snip = text.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 70);
+                                if (!window._lastApiErrorDetail && snip) window._lastApiErrorDetail = `Server response: ${snip}`;
                             }
-                        } catch(e) {
-                            console.log('[WavePro] M3U fallback failed:', m3uUrl, e);
                         }
+                    } catch(e) {
+                        console.log('[WavePro] M3U fallback failed:', singleM3uUrl, e);
                     }
                 }
 
@@ -6130,24 +6168,42 @@
                     updateDashboardCounters();
                     return;
                 } else {
-                    // Check account auth status directly so user knows if account expired/suspended vs server IP/network issue
+                    // Check account auth status directly so user knows if account expired/full/suspended vs server IP/network issue
                     let authDiag = '';
+                    const savedDetailBeforeAuth = window._lastApiErrorDetail || '';
                     try {
                         const authRes = await fetch(`${hostClean}/player_api.php?username=${encodeURIComponent(srv.user)}&password=${encodeURIComponent(srv.pass)}`, { signal: safeTimeoutSignal(10000) });
+                        const authTxt = await authRes.text();
                         if (authRes.ok) {
-                            const info = await authRes.json();
-                            if (info && info.user_info) {
-                                if (info.user_info.auth === 0 || String(info.user_info.auth) === '0') {
-                                    authDiag = 'Invalid Username / Password on this server.';
-                                } else if (info.user_info.status && info.user_info.status.toLowerCase() !== 'active') {
-                                    authDiag = `Account status: ${info.user_info.status} (Expired / Suspended).`;
+                            try {
+                                const info = JSON.parse(authTxt);
+                                if (info && info.user_info) {
+                                    const ui = info.user_info;
+                                    const activeCons = parseInt(ui.active_cons || '0', 10);
+                                    const maxCons = parseInt(ui.max_connections || '0', 10);
+                                    const expTs = ui.exp_date ? parseInt(ui.exp_date, 10) : 0;
+                                    if (ui.auth === 0 || String(ui.auth) === '0') {
+                                        authDiag = 'Invalid Username / Password on this server.';
+                                    } else if (ui.status && ui.status.toLowerCase() !== 'active') {
+                                        authDiag = `Account status: ${ui.status} (Expired / Suspended).`;
+                                    } else if (expTs > 0 && expTs * 1000 < Date.now()) {
+                                        authDiag = 'Subscription Expired on this server.';
+                                    } else if (maxCons > 0 && activeCons >= maxCons) {
+                                        authDiag = `All ${maxCons} device connection(s) in use (${activeCons}/${maxCons}).`;
+                                    }
                                 }
+                            } catch(je) {
+                                const snip = authTxt.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 75);
+                                if (snip) authDiag = `Panel blocked / HTML response: ${snip}`;
                             }
+                        } else if (!savedDetailBeforeAuth) {
+                            authDiag = `Server returned HTTP ${authRes.status}`;
                         }
                     } catch(e) {}
 
                     const isHttpsHttpMismatch = (window.location.protocol === 'https:' && hostClean.startsWith('http://') && !getBackendProxyPrefix());
-                    const detailText = authDiag || window._lastApiErrorDetail || 'Please check host, username, port, or network.';
+                    const rawDetail = authDiag || window._lastApiErrorDetail || savedDetailBeforeAuth;
+                    const detailText = rawDetail || 'Please check host, username, port, or server may be blocking cloud proxy IP.';
                     const reasonHtml = isHttpsHttpMismatch
                         ? `<div style="font-size: 0.72rem; color: #cbd5e1; margin-top: 6px; line-height: 1.4;">GitHub Pages (HTTPS) blocks unencrypted <b>http://</b> servers on iPhone Safari.<br>Open the <b>Vercel Web Link</b> (with built-in Edge Proxy) or set a Relay Proxy:</div>
                            <button class="btn-action-sm" style="margin-top: 8px; background: #7c3aed;" onclick="configureCloudProxy()">⚙️ Set Relay Proxy URL</button>`
@@ -6160,6 +6216,7 @@
                                 <button class="btn-action-sm" style="background: var(--accent-blue);" onclick="switchSection(currentSection)">🔄 Retry</button>
                                 <button class="btn-action-sm" style="background: rgba(255,255,255,0.12);" onclick="openServerManager()">📂 Edit Server</button>
                             </div>
+                            <div style="font-size: 0.62rem; color: rgba(148,163,184,0.55); margin-top: 8px;">WavePro v2.8</div>
                         </div>
                     `;
                 }
@@ -7642,7 +7699,17 @@
         // On Load: setup active server and show IPTV Smarters Dashboard
         window.addEventListener('DOMContentLoaded', () => {
             if ('serviceWorker' in navigator && window.location.protocol.startsWith('http')) {
-                navigator.serviceWorker.register('sw.js').catch(() => {});
+                navigator.serviceWorker.register('sw.js').then(reg => {
+                    try { reg.update(); } catch(e) {}
+                }).catch(() => {});
+                navigator.serviceWorker.addEventListener('controllerchange', () => {
+                    try {
+                        if (!sessionStorage.getItem('wp_sw_reloaded_v28')) {
+                            sessionStorage.setItem('wp_sw_reloaded_v28', '1');
+                            window.location.reload();
+                        }
+                    } catch(e) {}
+                });
             }
             applyLanguage();
             if (typeof updateWifiModeUI === 'function') updateWifiModeUI();
