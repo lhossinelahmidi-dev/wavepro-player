@@ -6216,7 +6216,7 @@
                                 <button class="btn-action-sm" style="background: var(--accent-blue);" onclick="switchSection(currentSection)">🔄 Retry</button>
                                 <button class="btn-action-sm" style="background: rgba(255,255,255,0.12);" onclick="openServerManager()">📂 Edit Server</button>
                             </div>
-                            <div style="font-size: 0.62rem; color: rgba(148,163,184,0.55); margin-top: 8px;">WavePro v2.8</div>
+                            <div style="font-size: 0.62rem; color: rgba(148,163,184,0.55); margin-top: 8px;">WavePro v2.9</div>
                         </div>
                     `;
                 }
@@ -6749,9 +6749,10 @@
         let isUserStreaming = false;
         let playWatchdogTimer = null;
 
-                // Helper: Play HLS stream via native Apple Safari HLS (iOS 4K/HEVC ready) or hls.js
-        function playHlsStream(hlsStreamUrl, onSuccess, onError) {
+        // Helper: Play HLS stream via native Apple Safari HLS (iOS 4K/HEVC ready) or hls.js (supports iOS 17+ ManagedMediaSource)
+        function playHlsStream(hlsStreamUrl, onSuccess, onError, forceHlsJs = false) {
             const video = document.getElementById('videoScreen');
+            const myToken = window._waveproPlayToken || 0;
             const weakWifi = (typeof isWeakWifiActive === 'function') ? isWeakWifiActive() : true;
             const isApple = /iPad|iPhone|iPod/.test(navigator.userAgent) ||
                             (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1) ||
@@ -6759,19 +6760,20 @@
             const canPlayNativeHls = !!(video && video.canPlayType &&
                 (video.canPlayType('application/vnd.apple.mpegurl') || video.canPlayType('application/x-mpegURL')));
 
-            // On Apple iOS / Safari, ALWAYS use native hardware HLS first (handles 4K/HEVC/AC3 that ManagedMediaSource hls.js drops!)
-            if (isApple && canPlayNativeHls) {
+            // On Apple iOS / Safari, try native hardware HLS first (unless caller requested Hls.js ManagedMediaSource fallback)
+            if (isApple && canPlayNativeHls && !forceHlsJs) {
                 video.playbackRate = 1.0;
                 video.src = hlsStreamUrl;
-                video.load();
                 const p = video.play();
                 if (p !== undefined) {
                     p.catch(err => {
+                        if (myToken !== (window._waveproPlayToken || 0)) return;
                         if (err && (err.name === 'NotAllowedError' || (err.message && err.message.includes('interact')))) {
                             video.muted = true;
                             video.play().catch(e => {});
                             return;
                         }
+                        if (err && err.name === 'AbortError') return;
                         onError(err);
                     });
                 }
@@ -6798,42 +6800,49 @@
                         nudgeMaxRetry: 10,
                         abrEwmaDefaultEstimate: weakWifi ? 450000 : 1500000,
                         manifestLoadingTimeOut: 25000,
-                        manifestLoadingMaxRetry: 6,
-                        manifestLoadingRetryDelay: 1500,
+                        manifestLoadingMaxRetry: 4,
+                        manifestLoadingRetryDelay: 1200,
                         levelLoadingTimeOut: 25000,
-                        levelLoadingMaxRetry: 6,
-                        levelLoadingRetryDelay: 1500,
+                        levelLoadingMaxRetry: 4,
+                        levelLoadingRetryDelay: 1200,
                         fragLoadingTimeOut: 35000,
-                        fragLoadingMaxRetry: 8,
-                        fragLoadingRetryDelay: 1500
+                        fragLoadingMaxRetry: 6,
+                        fragLoadingRetryDelay: 1200
                     });
                     activeHlsPlayer.loadSource(hlsStreamUrl);
                     activeHlsPlayer.attachMedia(video);
                     activeHlsPlayer.on(window.Hls.Events.MANIFEST_PARSED, function() {
+                        if (myToken !== (window._waveproPlayToken || 0)) return;
                         const p = video.play();
                         if (p !== undefined) {
                             p.catch(err => {
+                                if (myToken !== (window._waveproPlayToken || 0)) return;
                                 if (err && (err.name === 'NotAllowedError' || (err.message && err.message.includes('interact')))) {
                                     video.muted = true;
                                     video.play().catch(e => {});
                                     return;
                                 }
+                                if (err && err.name === 'AbortError') return;
                                 onError(err);
                             });
                         }
                     });
                     activeHlsPlayer.on(window.Hls.Events.ERROR, function(event, data) {
+                        if (myToken !== (window._waveproPlayToken || 0)) return;
                         if (data && data.fatal) {
-                            console.log('[WavePro] HLS fatal error:', data.type, data.details);
-                            if (data.type === window.Hls.ErrorTypes.NETWORK_ERROR && netRetries < 4 && activeHlsPlayer) {
+                            console.log('[WavePro] HLS fatal error:', data.type, data.details, data.response);
+                            if (data.response && data.response.code && data.response.code >= 400) {
+                                window._lastStreamHttpError = data.response.code;
+                            }
+                            if (data.type === window.Hls.ErrorTypes.NETWORK_ERROR && netRetries < 2 && activeHlsPlayer && !(data.response && [401, 403, 404, 429].includes(data.response.code))) {
                                 netRetries++;
                                 const spTxt = document.getElementById('spinnerText');
                                 const sp = document.getElementById('playerSpinner');
-                                if (spTxt) spTxt.innerText = `Reconnecting weak WiFi (${netRetries}/4)...`;
+                                if (spTxt) spTxt.innerText = `Reconnecting weak WiFi (${netRetries}/2)...`;
                                 if (sp) sp.style.display = 'flex';
                                 setTimeout(() => {
-                                    if (activeHlsPlayer) activeHlsPlayer.startLoad();
-                                }, 1200);
+                                    if (activeHlsPlayer && myToken === (window._waveproPlayToken || 0)) activeHlsPlayer.startLoad();
+                                }, 1000);
                                 return;
                             }
                             if (data.type === window.Hls.ErrorTypes.MEDIA_ERROR && mediaRetries < 2 && activeHlsPlayer) {
@@ -6841,7 +6850,7 @@
                                 activeHlsPlayer.recoverMediaError();
                                 return;
                             }
-                            onError(data.details);
+                            onError((data.response && data.response.code) ? `HTTP ${data.response.code}` : data.details);
                         }
                     });
                     return;
@@ -6854,11 +6863,13 @@
             const p = video.play();
             if (p !== undefined) {
                 p.catch(err => {
+                    if (myToken !== (window._waveproPlayToken || 0)) return;
                     if (err && (err.name === 'NotAllowedError' || (err.message && err.message.includes('interact')))) {
                         video.muted = true;
                         video.play().catch(e => {});
                         return;
                     }
+                    if (err && err.name === 'AbortError') return;
                     onError(err);
                 });
             }
@@ -6993,10 +7004,13 @@
                 }
             }
 
+            const myPlayToken = (window._waveproPlayToken = (window._waveproPlayToken || 0) + 1);
+            window._lastStreamHttpError = 0;
             const streamUrl = getProxiedStreamUrl(rawStreamUrl);
             if (spinner) spinner.style.display = 'flex';
 
             const onPlaySuccess = () => {
+                if (myPlayToken !== window._waveproPlayToken) return;
                 if (playWatchdogTimer) {
                     clearTimeout(playWatchdogTimer);
                     playWatchdogTimer = null;
@@ -7008,50 +7022,147 @@
                 }
             };
 
+            let triedHlsJsFallback = false;
             let triedNodeProxy = false;
+            let triedDirectHttps = false;
+            let isSwitchingRelay = false;
             const canTryNodeFallback = () => {
                 const p = (typeof getBackendProxyPrefix === 'function') ? getBackendProxyPrefix() : '';
                 return !triedNodeProxy && p.includes('/api/proxy?url=') && !streamUrl.includes('/api/node-proxy?url=');
             };
 
-            const onPlayError = (err) => {
-                // Before reporting offline, auto-retry via Node.js TCP socket proxy (/api/node-proxy) if Edge proxy failed
-                if (canTryNodeFallback()) {
-                    triedNodeProxy = true;
-                    const nodeStreamUrl = getProxiedStreamUrl(rawStreamUrl, true);
-                    console.log('[WavePro] Retrying video via Node.js TCP proxy:', nodeStreamUrl);
-                    const spTxt = document.getElementById('spinnerText');
-                    const sp = document.getElementById('playerSpinner');
-                    if (spTxt) spTxt.innerText = 'Switching stream relay...';
-                    if (sp) sp.style.display = 'flex';
-                    stopAllPlayers();
-                    if (streamFormat === 'hls' || rawStreamUrl.includes('.m3u8')) {
-                        playHlsStream(nodeStreamUrl, onPlaySuccess, finalOnPlayError);
-                    } else if (video) {
-                        video.src = nodeStreamUrl;
-                        video.play().catch(e => finalOnPlayError(e));
-                    }
-                    return;
-                }
-                finalOnPlayError(err);
-            };
-
-            const finalOnPlayError = (err) => {
+            const finalOnPlayError = async (err) => {
+                if (myPlayToken !== window._waveproPlayToken) return;
                 if (playWatchdogTimer) {
                     clearTimeout(playWatchdogTimer);
                     playWatchdogTimer = null;
                 }
                 console.log('[WavePro] Stream playback notice:', err);
+                let diagMsg = getTranslation('offline_warning');
+                try {
+                    let httpCode = window._lastStreamHttpError || 0;
+                    if (!httpCode && rawStreamUrl) {
+                        const probeCtrl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
+                        const probeTimer = setTimeout(() => { try { if (probeCtrl) probeCtrl.abort(); } catch(e) {} }, 4500);
+                        try {
+                            const probeRes = await fetch(rawStreamUrl, probeCtrl ? { signal: probeCtrl.signal } : {});
+                            httpCode = probeRes.status || 0;
+                            try { if (probeCtrl) probeCtrl.abort(); } catch(e) {}
+                        } catch(pe) {
+                        } finally {
+                            clearTimeout(probeTimer);
+                        }
+                    }
+
+                    // Check Xtream account connection quota / expiry if credentials exist
+                    let accReason = '';
+                    if (srv && srv.host && srv.user && srv.pass) {
+                        try {
+                            let hClean = (srv.host || '').replace(/\/+$/, '');
+                            if (!/^https?:\/\//i.test(hClean)) hClean = 'http://' + hClean;
+                            const uRes = await fetch(`${hClean}/player_api.php?username=${encodeURIComponent(srv.user)}&password=${encodeURIComponent(srv.pass)}`, { signal: safeTimeoutSignal(4500) });
+                            if (uRes.ok) {
+                                const info = await uRes.json();
+                                if (info && info.user_info) {
+                                    const ui = info.user_info;
+                                    const activeCons = parseInt(ui.active_cons || '0', 10);
+                                    const maxCons = parseInt(ui.max_connections || '0', 10);
+                                    const expTs = ui.exp_date ? parseInt(ui.exp_date, 10) : 0;
+                                    if (ui.auth === 0 || String(ui.auth) === '0') {
+                                        accReason = '⚠️ Invalid Username / Password on server.';
+                                    } else if (ui.status && ui.status.toLowerCase() !== 'active') {
+                                        accReason = `⚠️ Subscription ${ui.status} (Expired / Suspended).`;
+                                    } else if (expTs > 0 && expTs * 1000 < Date.now()) {
+                                        accReason = '⚠️ Subscription Expired on server.';
+                                    } else if (maxCons > 0 && activeCons >= maxCons) {
+                                        accReason = `⚠️ All ${maxCons} device connection(s) in use (${activeCons}/${maxCons}).`;
+                                    }
+                                }
+                            }
+                        } catch(ae) {}
+                    }
+
+                    if (myPlayToken !== window._waveproPlayToken) return;
+                    if (accReason) {
+                        diagMsg = accReason;
+                    } else if ([401, 403, 429].includes(httpCode)) {
+                        diagMsg = `⚠️ Server blocked stream relay (HTTP ${httpCode}). Provider may block Cloud Proxy IP — use Android APK or set a Relay Proxy in Settings.`;
+                    } else if ([500, 502, 503, 504].includes(httpCode)) {
+                        diagMsg = `⚠️ Stream relay error (HTTP ${httpCode}) from IPTV server.`;
+                    } else if (httpCode === 404) {
+                        diagMsg = `⚠️ Channel offline / not found on server (HTTP 404).`;
+                    }
+                } catch(de) {}
+
+                if (myPlayToken !== window._waveproPlayToken) return;
                 if (spinner) spinner.style.display = 'none';
-                showPlayerNotice(getTranslation('offline_warning'), 5000);
+                showPlayerNotice(`${diagMsg} [v2.9]`, 9000);
             };
 
-            // Watchdog timer: 25 seconds generous grace period for slow/weak WiFi connections
+            const onPlayError = (err) => {
+                if (myPlayToken !== window._waveproPlayToken || isSwitchingRelay) return;
+                isSwitchingRelay = true;
+                setTimeout(() => { isSwitchingRelay = false; }, 350);
+
+                const spTxt = document.getElementById('spinnerText');
+                const sp = document.getElementById('playerSpinner');
+
+                // 1. On iOS/Safari, if native <video> failed on HLS, try Hls.js (ManagedMediaSource on iOS 17+)
+                if (!triedHlsJsFallback && (streamFormat === 'hls' || rawStreamUrl.includes('.m3u8')) && window.Hls && window.Hls.isSupported()) {
+                    triedHlsJsFallback = true;
+                    console.log('[WavePro] Native HLS failed, retrying with Hls.js ManagedMediaSource:', streamUrl);
+                    if (spTxt) spTxt.innerText = 'Trying HLS Engine...';
+                    if (sp) sp.style.display = 'flex';
+                    stopAllPlayers();
+                    playHlsStream(streamUrl, onPlaySuccess, onPlayError, true);
+                    return;
+                }
+
+                // 2. Retry via Node.js TCP socket proxy (/api/node-proxy) if Edge proxy failed
+                if (canTryNodeFallback()) {
+                    triedNodeProxy = true;
+                    const nodeStreamUrl = getProxiedStreamUrl(rawStreamUrl, true);
+                    console.log('[WavePro] Retrying video via Node.js TCP proxy:', nodeStreamUrl);
+                    if (spTxt) spTxt.innerText = 'Switching stream relay...';
+                    if (sp) sp.style.display = 'flex';
+                    stopAllPlayers();
+                    if (streamFormat === 'hls' || rawStreamUrl.includes('.m3u8')) {
+                        playHlsStream(nodeStreamUrl, onPlaySuccess, onPlayError, Boolean(window.Hls && window.Hls.isSupported()));
+                    } else if (video) {
+                        video.src = nodeStreamUrl;
+                        video.play().catch(e => { if (myPlayToken === window._waveproPlayToken) onPlayError(e); });
+                    }
+                    return;
+                }
+
+                // 3. Last resort: try direct HTTPS from client's OWN 5G/WiFi IP (bypasses Vercel IP bans if server has SSL)
+                if (!triedDirectHttps && rawStreamUrl.startsWith('http://')) {
+                    triedDirectHttps = true;
+                    const directHttpsUrl = rawStreamUrl.replace(/^http:\/\//i, 'https://').replace(/:80(\/|$)/, '$1');
+                    console.log('[WavePro] Retrying direct client HTTPS stream:', directHttpsUrl);
+                    if (spTxt) spTxt.innerText = 'Trying direct HTTPS...';
+                    if (sp) sp.style.display = 'flex';
+                    stopAllPlayers();
+                    if (streamFormat === 'hls' || directHttpsUrl.includes('.m3u8')) {
+                        playHlsStream(directHttpsUrl, onPlaySuccess, finalOnPlayError, false);
+                    } else if (video) {
+                        video.src = directHttpsUrl;
+                        video.play().catch(e => { if (myPlayToken === window._waveproPlayToken) finalOnPlayError(e); });
+                    }
+                    return;
+                }
+
+                finalOnPlayError(err);
+            };
+
+            // Watchdog timer: 20 seconds grace period for slow/weak WiFi connections
             playWatchdogTimer = setTimeout(() => {
+                if (myPlayToken !== window._waveproPlayToken) return;
                 if (video && (video.paused || video.readyState < 2)) {
                     if (video.networkState === 2) {
                         // Still actively downloading on weak WiFi: give 15 more seconds
                         playWatchdogTimer = setTimeout(() => {
+                            if (myPlayToken !== window._waveproPlayToken) return;
                             if (video && (video.paused || video.readyState < 2)) {
                                 onPlayError('Stream watchdog timeout');
                             }
@@ -7060,23 +7171,26 @@
                         onPlayError('Stream watchdog timeout');
                     }
                 }
-            }, 25000);
+            }, 20000);
 
             if (video) {
                 video.onplaying = onPlaySuccess;
                 video.onwaiting = () => {
+                    if (myPlayToken !== window._waveproPlayToken) return;
                     if (isUserStreaming && spinner) {
                         if (spinnerText) spinnerText.innerText = 'Buffering (Weak WiFi)...';
                         spinner.style.display = 'flex';
                     }
                 };
                 video.onpause = () => {
+                    if (myPlayToken !== window._waveproPlayToken) return;
                     if (isUserStreaming && !video.seeking) {
                         isUserStreaming = false;
                         reportActivity(false, item);
                     }
                 };
                 video.onerror = () => {
+                    if (myPlayToken !== window._waveproPlayToken) return;
                     // Try HLS <-> TS cross-fallback before reporting error
                     if (currentSection === 'live' && rawStreamUrl.includes('.ts')) {
                         const hlsFallback = rawStreamUrl.replace(/\.ts($|\?)/, '.m3u8$1');
@@ -7704,8 +7818,8 @@
                 }).catch(() => {});
                 navigator.serviceWorker.addEventListener('controllerchange', () => {
                     try {
-                        if (!sessionStorage.getItem('wp_sw_reloaded_v28')) {
-                            sessionStorage.setItem('wp_sw_reloaded_v28', '1');
+                        if (!sessionStorage.getItem('wp_sw_reloaded_v29')) {
+                            sessionStorage.setItem('wp_sw_reloaded_v29', '1');
                             window.location.reload();
                         }
                     } catch(e) {}
