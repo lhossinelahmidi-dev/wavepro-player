@@ -1,4 +1,4 @@
-const CACHE_NAME = 'wavepro-v2.6';
+const CACHE_NAME = 'wavepro-v2.7';
 const STATIC_ASSETS = [
     './index.html',
     './manifest.json',
@@ -35,7 +35,21 @@ self.addEventListener('fetch', (e) => {
     if (e.request.method !== 'GET' || url.includes('/proxy') || url.includes('/api/') || url.includes('player_api.php') || url.includes('get.php') || url.includes('.m3u') || url.includes('.ts') || url.includes('.m3u8') || url.includes('.mp4') || url.includes('.mkv')) {
         return;
     }
-    // Stale-while-revalidate: Instant load even on slow/weak WiFi while updating in background
+    // Network-First for HTML/navigation so updates apply immediately; Stale-While-Revalidate for static JS/assets
+    const isHtml = e.request.mode === 'navigate' || url.endsWith('/') || url.endsWith('.html');
+    if (isHtml) {
+        e.respondWith(
+            fetch(e.request).then((networkRes) => {
+                if (networkRes && networkRes.status === 200) {
+                    const clone = networkRes.clone();
+                    caches.open(CACHE_NAME).then((cache) => cache.put(e.request, clone));
+                }
+                return networkRes;
+            }).catch(() => caches.match(e.request))
+        );
+        return;
+    }
+
     e.respondWith(
         caches.open(CACHE_NAME).then((cache) => {
             return cache.match(e.request).then((cachedRes) => {

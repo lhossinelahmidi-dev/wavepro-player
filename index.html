@@ -3480,10 +3480,15 @@
                 let lastErr = null;
                 try {
                     const res = await _origFetch(proxiedUrl, _makeAttemptOptions(options, 22000));
-                    if (res.ok) return res;
+                    if (res.ok) {
+                        window._lastApiErrorDetail = '';
+                        return res;
+                    }
                     lastRes = res;
+                    window._lastApiErrorDetail = `Edge Proxy HTTP ${res.status}`;
                 } catch(e) {
                     lastErr = e;
+                    window._lastApiErrorDetail = e.message || 'Edge Proxy Network Error';
                 }
 
                 // Auto-fallback to Node.js TCP socket proxy (/api/node-proxy) if Edge proxy returned 403/502/503/504 or threw
@@ -3491,16 +3496,36 @@
                     try {
                         const nodeRes = await _origFetch(nodeFallbackPrefix + encodeURIComponent(urlStr), _makeAttemptOptions(options, 25000));
                         if (nodeRes.ok) {
+                            window._lastApiErrorDetail = '';
                             try {
                                 window._preferNodeProxyHosts = window._preferNodeProxyHosts || {};
                                 window._preferNodeProxyHosts[new URL(urlStr).hostname] = true;
                             } catch(e) {}
                             return nodeRes;
                         }
-                        return nodeRes;
+                        lastRes = nodeRes;
+                        try {
+                            const errBody = await nodeRes.clone().text();
+                            window._lastApiErrorDetail = `HTTP ${nodeRes.status}: ${errBody.slice(0, 70)}`;
+                        } catch(e3) {
+                            window._lastApiErrorDetail = `Node Proxy HTTP ${nodeRes.status}`;
+                        }
                     } catch(e2) {
                         lastErr = e2;
+                        window._lastApiErrorDetail = e2.message || 'Node Proxy Error';
                     }
+                }
+
+                // If both Vercel proxies got blocked/502, try direct browser HTTPS (uses client's own IP!)
+                if (urlStr.startsWith('http://') && (!lastRes || [403, 502, 503].includes(lastRes.status))) {
+                    const httpsUrl = urlStr.replace(/^http:\/\//i, 'https://').replace(/:80(\/|$)/, '$1');
+                    try {
+                        const directHttps = await _origFetch(httpsUrl, _makeAttemptOptions(options, 6000));
+                        if (directHttps.ok) {
+                            window._lastApiErrorDetail = '';
+                            return directHttps;
+                        }
+                    } catch(e4) {}
                 }
 
                 if (lastRes) return lastRes;
@@ -6105,11 +6130,28 @@
                     updateDashboardCounters();
                     return;
                 } else {
+                    // Check account auth status directly so user knows if account expired/suspended vs server IP/network issue
+                    let authDiag = '';
+                    try {
+                        const authRes = await fetch(`${hostClean}/player_api.php?username=${encodeURIComponent(srv.user)}&password=${encodeURIComponent(srv.pass)}`, { signal: safeTimeoutSignal(10000) });
+                        if (authRes.ok) {
+                            const info = await authRes.json();
+                            if (info && info.user_info) {
+                                if (info.user_info.auth === 0 || String(info.user_info.auth) === '0') {
+                                    authDiag = 'Invalid Username / Password on this server.';
+                                } else if (info.user_info.status && info.user_info.status.toLowerCase() !== 'active') {
+                                    authDiag = `Account status: ${info.user_info.status} (Expired / Suspended).`;
+                                }
+                            }
+                        }
+                    } catch(e) {}
+
                     const isHttpsHttpMismatch = (window.location.protocol === 'https:' && hostClean.startsWith('http://') && !getBackendProxyPrefix());
+                    const detailText = authDiag || window._lastApiErrorDetail || 'Please check host, username, port, or network.';
                     const reasonHtml = isHttpsHttpMismatch
                         ? `<div style="font-size: 0.72rem; color: #cbd5e1; margin-top: 6px; line-height: 1.4;">GitHub Pages (HTTPS) blocks unencrypted <b>http://</b> servers on iPhone Safari.<br>Open the <b>Vercel Web Link</b> (with built-in Edge Proxy) or set a Relay Proxy:</div>
                            <button class="btn-action-sm" style="margin-top: 8px; background: #7c3aed;" onclick="configureCloudProxy()">⚙️ Set Relay Proxy URL</button>`
-                        : `<div style="font-size: 0.72rem; color: var(--text-muted); margin-top: 4px;">Please check host, username, port, or network.</div>`;
+                        : `<div style="font-size: 0.72rem; color: var(--text-muted); margin-top: 4px;">${escapeHtml(detailText)}</div>`;
                     container.innerHTML = `
                         <div style="padding: 16px; text-align: center; color: #f59e0b; font-size: 0.82rem; line-height: 1.5;">
                             <div>⚠️ Could not reach server streams.</div>
@@ -6416,6 +6458,12 @@
             let raw = (item.stream_icon || item.cover_big || item.movie_image || item.cover || item.poster || item.logo || item.icon || '').trim();
             if (!raw) return '';
 
+            let srvHost = '';
+            try {
+                const srv = getActiveServer();
+                if (srv && srv.host) srvHost = new URL(/^https?:\/\//i.test(srv.host) ? srv.host : 'http://' + srv.host).hostname;
+            } catch(e) {}
+
             // Resolve relative icon URLs against active server host
             if (!/^https?:\/\//i.test(raw) && !raw.startsWith('data:') && !raw.startsWith('blob:')) {
                 try {
@@ -6425,9 +6473,17 @@
                 } catch(e) {}
             }
 
-            // On HTTPS sites (Vercel / GitHub Pages) or localhost, proxy HTTP logos so Safari/Chrome don't block Mixed Content!
+            // On HTTPS web pages, avoid hammering the IPTV server itself with 500 image proxy requests (prevents Fail2Ban IP blocks)
+            let iconHost = '';
+            try { iconHost = new URL(raw).hostname; } catch(e) {}
+            const isSamePanelHost = (srvHost && iconHost && iconHost === srvHost);
+
             const proxyPrefix = (typeof getBackendProxyPrefix === 'function') ? getBackendProxyPrefix() : '';
             if (proxyPrefix && raw.startsWith('http://') && window.location.protocol !== 'file:') {
+                if (isSamePanelHost) {
+                    // Try https:// directly from client's own IP (safe fallback to brand badge on error)
+                    return raw.replace(/^http:\/\//i, 'https://').replace(/:80(\/|$)/, '$1');
+                }
                 return proxyPrefix + encodeURIComponent(raw);
             }
             if (proxyPrefix === '/proxy?url=' && /^https?:\/\//i.test(raw)) {
@@ -7598,7 +7654,8 @@
             if (iboMacEl) iboMacEl.innerText = mac;
 
             updateTopBarServerName();
-            refreshCategoryCounts();
+            // Load categories lazily when user enters Live TV / Movies / Series (avoids flooding IPTV panels on page open)
+            updateDashboardCounters();
             checkDeviceActivation();
             updateSmartersClock();
 
