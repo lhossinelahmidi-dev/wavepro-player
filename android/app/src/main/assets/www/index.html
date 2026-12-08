@@ -3477,24 +3477,33 @@
                 }
             } catch(e) {}
 
-            // 1. Local PC (/proxy), Custom Cloud Proxy, or Vercel Edge (/api/proxy -> Node fallback /api/node-proxy)
+            // 1. Local PC (/proxy), Custom Cloud Proxy (with Vercel fallback), or Vercel Edge <-> Node
             const proxyPrefix = getBackendProxyPrefix();
             if (proxyPrefix) {
                 let targetHost = '';
                 try { targetHost = new URL(urlStr).hostname; } catch(e) {}
-                const preferNode = Boolean(targetHost && window._preferNodeProxyHosts && window._preferNodeProxyHosts[targetHost]);
-                const effectivePrefix = (preferNode && proxyPrefix.includes('/api/proxy?url='))
+                const isVercelDefault = proxyPrefix.includes('/api/proxy?url=');
+                const preferNode = Boolean(isVercelDefault && targetHost && window._preferNodeProxyHosts && window._preferNodeProxyHosts[targetHost]);
+                const effectivePrefix = preferNode
                     ? proxyPrefix.replace('/api/proxy?url=', '/api/node-proxy?url=')
                     : proxyPrefix;
                 const proxiedUrl = effectivePrefix + encodeURIComponent(urlStr);
-                const altFallbackPrefix = proxyPrefix.includes('/api/proxy?url=')
+
+                // Alternate proxy: if custom Cloud Proxy failed, fall back to Vercel Edge; if Vercel Edge/Node failed, swap Edge <-> Node
+                const vercelEdge = (window.location.hostname.endsWith('.vercel.app') || window._hasApiProxy)
+                    ? '/api/proxy?url='
+                    : 'https://wavepro-player.vercel.app/api/proxy?url=';
+                const altFallbackPrefix = isVercelDefault
                     ? (preferNode ? proxyPrefix : proxyPrefix.replace('/api/proxy?url=', '/api/node-proxy?url='))
-                    : '';
+                    : (proxyPrefix.includes('workers.dev') || proxyPrefix.startsWith('http') ? vercelEdge : '');
+
+                const isApiFast = urlStr.includes('player_api.php');
+                const primaryTimeout = isApiFast ? 10000 : 18000;
 
                 let lastRes = null;
                 let lastErr = null;
                 try {
-                    const res = await _origFetch(proxiedUrl, _makeAttemptOptions(options, 22000));
+                    const res = await _origFetch(proxiedUrl, _makeAttemptOptions(options, primaryTimeout));
                     if (res.ok) {
                         window._lastApiErrorDetail = '';
                         window._lastUpstreamHttpStatus = res.status;
@@ -3509,15 +3518,15 @@
                     window._lastApiErrorDetail = e.message || 'Proxy Network Error';
                 }
 
-                // Bidirectional fallback (Edge <-> Node.js TCP proxy) on any upstream block/ECONNRESET/gateway error
+                // Bidirectional fallback (Custom Relay -> Vercel Edge, or Edge <-> Node) on any upstream block/ECONNRESET/timeout
                 const retryStatuses = [401, 403, 404, 429, 500, 502, 503, 504, 520, 521, 522, 523, 524, 525, 526];
                 if (altFallbackPrefix && (!lastRes || retryStatuses.includes(lastRes.status))) {
                     try {
-                        const nodeRes = await _origFetch(altFallbackPrefix + encodeURIComponent(urlStr), _makeAttemptOptions(options, 25000));
+                        const nodeRes = await _origFetch(altFallbackPrefix + encodeURIComponent(urlStr), _makeAttemptOptions(options, isApiFast ? 12000 : 20000));
                         if (nodeRes.ok) {
                             window._lastApiErrorDetail = '';
                             window._lastUpstreamHttpStatus = nodeRes.status;
-                            if (targetHost) {
+                            if (isVercelDefault && targetHost) {
                                 window._preferNodeProxyHosts = window._preferNodeProxyHosts || {};
                                 window._preferNodeProxyHosts[targetHost] = !preferNode;
                             }
@@ -5726,7 +5735,7 @@
             let stdData = null;
             let blockedOrHttpError = false;
             try {
-                const res = await fetch(`${hostClean}/player_api.php?username=${u}&password=${p}&action=${action}`, { signal: safeTimeoutSignal(25000) });
+                const res = await fetch(`${hostClean}/player_api.php?username=${u}&password=${p}&action=${action}`, { signal: safeTimeoutSignal(10000) });
                 if (res.ok) {
                     const rawTxt = await res.text();
                     try {
@@ -5752,7 +5761,7 @@
             // Only try parent_id=0 if server responded with valid JSON array [] (never spam if blocked/error)
             if (!blockedOrHttpError && (!Array.isArray(stdData) || stdData.length === 0)) {
                 try {
-                    const res0 = await fetch(`${hostClean}/player_api.php?username=${u}&password=${p}&action=${action}&parent_id=0`, { signal: safeTimeoutSignal(20000) });
+                    const res0 = await fetch(`${hostClean}/player_api.php?username=${u}&password=${p}&action=${action}&parent_id=0`, { signal: safeTimeoutSignal(9000) });
                     if (res0.ok) p0Data = await res0.json();
                 } catch(e) {}
             }
@@ -6109,7 +6118,7 @@
                     try {
                         const streamAction = (sec === 'live') ? 'get_live_streams' : (sec === 'vod' ? 'get_vod_streams' : 'get_series');
                         const streamApiUrl = `${hostClean}/player_api.php?username=${encodeURIComponent(srv.user)}&password=${encodeURIComponent(srv.pass)}&action=${streamAction}`;
-                        const res = await fetch(streamApiUrl, { signal: safeTimeoutSignal(35000) });
+                        const res = await fetch(streamApiUrl, { signal: safeTimeoutSignal(15000) });
                         if (res.ok) {
                             const rawStreamTxt = await res.text();
                             let data = null;
@@ -6142,7 +6151,7 @@
                     container.innerHTML = '<div style="padding: 14px; text-align: center; color: #38bdf8; font-size: 0.8rem;">Loading channels via M3U Engine...</div>';
                     const singleM3uUrl = srv.url || `${hostClean}/get.php?username=${encodeURIComponent(srv.user)}&password=${encodeURIComponent(srv.pass)}&type=m3u_plus&output=ts`;
                     try {
-                        const res = await fetch(singleM3uUrl, { signal: safeTimeoutSignal(45000) });
+                        const res = await fetch(singleM3uUrl, { signal: safeTimeoutSignal(20000) });
                         if (res.ok) {
                             const text = await res.text();
                             const channels = parseM3uSimple(text);
@@ -6172,7 +6181,7 @@
                     let authDiag = '';
                     const savedDetailBeforeAuth = window._lastApiErrorDetail || '';
                     try {
-                        const authRes = await fetch(`${hostClean}/player_api.php?username=${encodeURIComponent(srv.user)}&password=${encodeURIComponent(srv.pass)}`, { signal: safeTimeoutSignal(10000) });
+                        const authRes = await fetch(`${hostClean}/player_api.php?username=${encodeURIComponent(srv.user)}&password=${encodeURIComponent(srv.pass)}`, { signal: safeTimeoutSignal(6000) });
                         const authTxt = await authRes.text();
                         if (authRes.ok) {
                             try {
@@ -6216,7 +6225,7 @@
                                 <button class="btn-action-sm" style="background: var(--accent-blue);" onclick="switchSection(currentSection)">🔄 Retry</button>
                                 <button class="btn-action-sm" style="background: rgba(255,255,255,0.12);" onclick="openServerManager()">📂 Edit Server</button>
                             </div>
-                            <div style="font-size: 0.62rem; color: rgba(148,163,184,0.55); margin-top: 8px;">WavePro v2.10</div>
+                            <div style="font-size: 0.62rem; color: rgba(148,163,184,0.55); margin-top: 8px;">WavePro v2.11</div>
                         </div>
                     `;
                 }
@@ -6292,6 +6301,7 @@
         function renderCategories(cats) {
             const container = document.getElementById('catListBody');
             container.innerHTML = '';
+            const frag = document.createDocumentFragment();
 
             cats.forEach(c => {
                 let displayName = c.category_name;
@@ -6307,8 +6317,9 @@
                     row.classList.add('active');
                     selectCategory(c.category_id, c.category_name);
                 };
-                container.appendChild(row);
+                frag.appendChild(row);
             });
+            container.appendChild(frag);
         }
 
         function filterCategories(q) {
@@ -6616,16 +6627,17 @@
         function renderMediaList(items) {
             const container = document.getElementById('mediaListBody');
             container.innerHTML = '';
+            const renderToken = (window._mediaRenderToken = (window._mediaRenderToken || 0) + 1);
 
             const isPortrait = (currentSection === 'vod' || currentSection === 'series');
             const srv = getActiveServer();
+            const sub = (currentSection === 'live') ? 'Live TV' : (currentSection === 'vod' ? 'Movie' : 'Series');
 
-            items.forEach((item, idx) => {
+            const buildRow = (item, idx) => {
                 const row = document.createElement('div');
                 row.className = 'media-row' + (idx === 0 ? ' active' : '');
-                
+
                 const title = item.name || 'Stream #' + (item.stream_id || item.series_id);
-                const sub = (currentSection === 'live') ? 'Live TV' : (currentSection === 'vod' ? 'Movie' : 'Series');
                 const iconUrl = getMediaIcon(item);
                 const quality = detectQualityBadge(title);
                 const initials = getChannelInitials(title);
@@ -6676,8 +6688,23 @@
                         }
                     };
                 }
-                container.appendChild(row);
-            });
+                return row;
+            };
+
+            const appendBatch = (startIdx, count) => {
+                if (renderToken !== window._mediaRenderToken) return;
+                const end = Math.min(startIdx + count, items.length);
+                const frag = document.createDocumentFragment();
+                for (let i = startIdx; i < end; i++) {
+                    frag.appendChild(buildRow(items[i], i));
+                }
+                container.appendChild(frag);
+                if (end < items.length) {
+                    requestAnimationFrame(() => appendBatch(end, 150));
+                }
+            };
+
+            appendBatch(0, 80);
         }
 
         function filterMediaList(q) {
@@ -7818,8 +7845,8 @@
                 }).catch(() => {});
                 navigator.serviceWorker.addEventListener('controllerchange', () => {
                     try {
-                        if (!sessionStorage.getItem('wp_sw_reloaded_v210')) {
-                            sessionStorage.setItem('wp_sw_reloaded_v210', '1');
+                        if (!sessionStorage.getItem('wp_sw_reloaded_v211')) {
+                            sessionStorage.setItem('wp_sw_reloaded_v211', '1');
                             window.location.reload();
                         }
                     } catch(e) {}
