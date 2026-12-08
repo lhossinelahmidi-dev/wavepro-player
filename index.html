@@ -3487,8 +3487,8 @@
                     ? proxyPrefix.replace('/api/proxy?url=', '/api/node-proxy?url=')
                     : proxyPrefix;
                 const proxiedUrl = effectivePrefix + encodeURIComponent(urlStr);
-                const nodeFallbackPrefix = (!preferNode && proxyPrefix.includes('/api/proxy?url='))
-                    ? proxyPrefix.replace('/api/proxy?url=', '/api/node-proxy?url=')
+                const altFallbackPrefix = proxyPrefix.includes('/api/proxy?url=')
+                    ? (preferNode ? proxyPrefix : proxyPrefix.replace('/api/proxy?url=', '/api/node-proxy?url='))
                     : '';
 
                 let lastRes = null;
@@ -3509,17 +3509,17 @@
                     window._lastApiErrorDetail = e.message || 'Proxy Network Error';
                 }
 
-                // Auto-fallback to Node.js TCP socket proxy (/api/node-proxy) on any upstream block/WAF/gateway error
+                // Bidirectional fallback (Edge <-> Node.js TCP proxy) on any upstream block/ECONNRESET/gateway error
                 const retryStatuses = [401, 403, 404, 429, 500, 502, 503, 504, 520, 521, 522, 523, 524, 525, 526];
-                if (nodeFallbackPrefix && (!lastRes || retryStatuses.includes(lastRes.status))) {
+                if (altFallbackPrefix && (!lastRes || retryStatuses.includes(lastRes.status))) {
                     try {
-                        const nodeRes = await _origFetch(nodeFallbackPrefix + encodeURIComponent(urlStr), _makeAttemptOptions(options, 25000));
+                        const nodeRes = await _origFetch(altFallbackPrefix + encodeURIComponent(urlStr), _makeAttemptOptions(options, 25000));
                         if (nodeRes.ok) {
                             window._lastApiErrorDetail = '';
                             window._lastUpstreamHttpStatus = nodeRes.status;
                             if (targetHost) {
                                 window._preferNodeProxyHosts = window._preferNodeProxyHosts || {};
-                                window._preferNodeProxyHosts[targetHost] = true;
+                                window._preferNodeProxyHosts[targetHost] = !preferNode;
                             }
                             return nodeRes;
                         }
@@ -6216,7 +6216,7 @@
                                 <button class="btn-action-sm" style="background: var(--accent-blue);" onclick="switchSection(currentSection)">🔄 Retry</button>
                                 <button class="btn-action-sm" style="background: rgba(255,255,255,0.12);" onclick="openServerManager()">📂 Edit Server</button>
                             </div>
-                            <div style="font-size: 0.62rem; color: rgba(148,163,184,0.55); margin-top: 8px;">WavePro v2.9</div>
+                            <div style="font-size: 0.62rem; color: rgba(148,163,184,0.55); margin-top: 8px;">WavePro v2.10</div>
                         </div>
                     `;
                 }
@@ -7818,8 +7818,8 @@
                 }).catch(() => {});
                 navigator.serviceWorker.addEventListener('controllerchange', () => {
                     try {
-                        if (!sessionStorage.getItem('wp_sw_reloaded_v29')) {
-                            sessionStorage.setItem('wp_sw_reloaded_v29', '1');
+                        if (!sessionStorage.getItem('wp_sw_reloaded_v210')) {
+                            sessionStorage.setItem('wp_sw_reloaded_v210', '1');
                             window.location.reload();
                         }
                     } catch(e) {}
