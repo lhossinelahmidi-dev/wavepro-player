@@ -3477,81 +3477,84 @@
                 }
             } catch(e) {}
 
-            // 1. Local PC (/proxy), Custom Cloud Proxy (with Vercel fallback), or Vercel Edge <-> Node
+            // 1. Local PC (/proxy), Custom Cloud Proxy (Worker -> Edge -> Node), or Vercel Edge <-> Node
             const proxyPrefix = getBackendProxyPrefix();
             if (proxyPrefix) {
                 let targetHost = '';
                 try { targetHost = new URL(urlStr).hostname; } catch(e) {}
+                const isLocalProxy = proxyPrefix === '/proxy?url=';
                 const isVercelDefault = proxyPrefix.includes('/api/proxy?url=');
-                const preferNode = Boolean(isVercelDefault && targetHost && window._preferNodeProxyHosts && window._preferNodeProxyHosts[targetHost]);
-                const effectivePrefix = preferNode
-                    ? proxyPrefix.replace('/api/proxy?url=', '/api/node-proxy?url=')
-                    : proxyPrefix;
-                const proxiedUrl = effectivePrefix + encodeURIComponent(urlStr);
-
-                // Alternate proxy: if custom Cloud Proxy failed, fall back to Vercel Edge; if Vercel Edge/Node failed, swap Edge <-> Node
                 const vercelEdge = (window.location.hostname.endsWith('.vercel.app') || window._hasApiProxy)
                     ? '/api/proxy?url='
                     : 'https://wavepro-player.vercel.app/api/proxy?url=';
-                const altFallbackPrefix = isVercelDefault
-                    ? (preferNode ? proxyPrefix : proxyPrefix.replace('/api/proxy?url=', '/api/node-proxy?url='))
-                    : (proxyPrefix.includes('workers.dev') || proxyPrefix.startsWith('http') ? vercelEdge : '');
+                const vercelNode = vercelEdge.replace('/api/proxy?url=', '/api/node-proxy?url=');
 
-                const isApiFast = urlStr.includes('player_api.php');
-                const primaryTimeout = isApiFast ? 10000 : 18000;
+                const candidates = [];
+                if (isLocalProxy) {
+                    candidates.push(proxyPrefix);
+                } else if (isVercelDefault) {
+                    const preferNode = Boolean(targetHost && window._preferNodeProxyHosts && window._preferNodeProxyHosts[targetHost]);
+                    candidates.push(preferNode ? vercelNode : vercelEdge);
+                    candidates.push(preferNode ? vercelEdge : vercelNode);
+                } else {
+                    const skipCustom = Boolean(targetHost && window._skipCloudProxyHosts && window._skipCloudProxyHosts[targetHost]);
+                    if (!skipCustom) candidates.push(proxyPrefix);
+                    candidates.push(vercelEdge, vercelNode);
+                }
+
+                const isSmallApi = urlStr.includes('player_api.php') && !urlStr.includes('get_live_streams') && !urlStr.includes('get_vod_streams') && !urlStr.includes('get_series');
+                const attemptTimeout = isSmallApi ? 14000 : 32000;
+                const retryStatuses = [401, 403, 404, 429, 500, 502, 503, 504, 520, 521, 522, 523, 524, 525, 526];
 
                 let lastRes = null;
                 let lastErr = null;
-                try {
-                    const res = await _origFetch(proxiedUrl, _makeAttemptOptions(options, primaryTimeout));
-                    if (res.ok) {
-                        window._lastApiErrorDetail = '';
-                        window._lastUpstreamHttpStatus = res.status;
-                        return res;
-                    }
-                    lastRes = res;
-                    window._lastUpstreamHttpStatus = res.status;
-                    window._lastApiErrorDetail = `Proxy HTTP ${res.status}`;
-                } catch(e) {
-                    lastErr = e;
-                    window._lastUpstreamHttpStatus = 0;
-                    window._lastApiErrorDetail = e.message || 'Proxy Network Error';
-                }
-
-                // Bidirectional fallback (Custom Relay -> Vercel Edge, or Edge <-> Node) on any upstream block/ECONNRESET/timeout
-                const retryStatuses = [401, 403, 404, 429, 500, 502, 503, 504, 520, 521, 522, 523, 524, 525, 526];
-                if (altFallbackPrefix && (!lastRes || retryStatuses.includes(lastRes.status))) {
+                for (let idx = 0; idx < candidates.length; idx++) {
+                    const prefix = candidates[idx];
+                    const attemptUrl = prefix + encodeURIComponent(urlStr);
                     try {
-                        const nodeRes = await _origFetch(altFallbackPrefix + encodeURIComponent(urlStr), _makeAttemptOptions(options, isApiFast ? 12000 : 20000));
-                        if (nodeRes.ok) {
+                        const res = await _origFetch(attemptUrl, _makeAttemptOptions(options, attemptTimeout));
+                        if (res.ok) {
                             window._lastApiErrorDetail = '';
-                            window._lastUpstreamHttpStatus = nodeRes.status;
-                            if (isVercelDefault && targetHost) {
-                                window._preferNodeProxyHosts = window._preferNodeProxyHosts || {};
-                                window._preferNodeProxyHosts[targetHost] = !preferNode;
+                            window._lastUpstreamHttpStatus = res.status;
+                            if (targetHost) {
+                                if (prefix === vercelNode) {
+                                    window._preferNodeProxyHosts = window._preferNodeProxyHosts || {};
+                                    window._preferNodeProxyHosts[targetHost] = true;
+                                } else if (prefix === vercelEdge && isVercelDefault) {
+                                    window._preferNodeProxyHosts = window._preferNodeProxyHosts || {};
+                                    window._preferNodeProxyHosts[targetHost] = false;
+                                }
+                                if (!isVercelDefault && !isLocalProxy && idx > 0) {
+                                    window._skipCloudProxyHosts = window._skipCloudProxyHosts || {};
+                                    window._skipCloudProxyHosts[targetHost] = true;
+                                }
                             }
-                            return nodeRes;
+                            return res;
                         }
-                        lastRes = nodeRes;
-                        window._lastUpstreamHttpStatus = nodeRes.status;
+                        lastRes = res;
+                        window._lastUpstreamHttpStatus = res.status;
                         try {
-                            const errBody = await nodeRes.clone().text();
-                            window._lastApiErrorDetail = `HTTP ${nodeRes.status}: ${errBody.slice(0, 70)}`;
+                            const errBody = await res.clone().text();
+                            window._lastApiErrorDetail = errBody ? `HTTP ${res.status}: ${errBody.slice(0, 70)}` : `HTTP ${res.status}`;
                         } catch(e3) {
-                            window._lastApiErrorDetail = `Node Proxy HTTP ${nodeRes.status}`;
+                            window._lastApiErrorDetail = `HTTP ${res.status}`;
                         }
-                    } catch(e2) {
-                        lastErr = e2;
+                        if (!retryStatuses.includes(res.status)) break;
+                    } catch(e) {
+                        lastErr = e;
                         window._lastUpstreamHttpStatus = 0;
-                        window._lastApiErrorDetail = e2.message || 'Node Proxy Error';
+                        const msg = (e && e.name === 'AbortError')
+                            ? 'Connection timed out (server did not respond in time)'
+                            : (e && e.message ? e.message : 'Proxy Network Error');
+                        window._lastApiErrorDetail = msg;
                     }
                 }
 
-                // If cloud proxies got blocked/502/429/403, try direct browser HTTPS (uses client's OWN WiFi/4G IP!)
+                // If cloud proxies got blocked/502/429/403/timeout, try direct browser HTTPS (uses client's OWN WiFi/4G IP!)
                 if (urlStr.startsWith('http://') && (!lastRes || retryStatuses.includes(lastRes.status))) {
                     const httpsUrl = urlStr.replace(/^http:\/\//i, 'https://').replace(/:80(\/|$)/, '$1');
                     try {
-                        const directHttps = await _origFetch(httpsUrl, _makeAttemptOptions(options, 6000));
+                        const directHttps = await _origFetch(httpsUrl, _makeAttemptOptions(options, 7000));
                         if (directHttps.ok) {
                             window._lastApiErrorDetail = '';
                             window._lastUpstreamHttpStatus = directHttps.status;
@@ -6225,7 +6228,7 @@
                                 <button class="btn-action-sm" style="background: var(--accent-blue);" onclick="switchSection(currentSection)">🔄 Retry</button>
                                 <button class="btn-action-sm" style="background: rgba(255,255,255,0.12);" onclick="openServerManager()">📂 Edit Server</button>
                             </div>
-                            <div style="font-size: 0.62rem; color: rgba(148,163,184,0.55); margin-top: 8px;">WavePro v2.11</div>
+                            <div style="font-size: 0.62rem; color: rgba(148,163,184,0.55); margin-top: 8px;">WavePro v2.12</div>
                         </div>
                     `;
                 }
@@ -7845,8 +7848,8 @@
                 }).catch(() => {});
                 navigator.serviceWorker.addEventListener('controllerchange', () => {
                     try {
-                        if (!sessionStorage.getItem('wp_sw_reloaded_v211')) {
-                            sessionStorage.setItem('wp_sw_reloaded_v211', '1');
+                        if (!sessionStorage.getItem('wp_sw_reloaded_v212')) {
+                            sessionStorage.setItem('wp_sw_reloaded_v212', '1');
                             window.location.reload();
                         }
                     } catch(e) {}
