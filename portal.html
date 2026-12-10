@@ -143,6 +143,7 @@
             gap: 48px;
             align-items: center;
         }
+        .hero-grid > * { min-width: 0; }
         .eyebrow {
             display: inline-flex;
             align-items: center;
@@ -538,7 +539,8 @@
             .nav-cta { display: none; }
         }
         @media (max-width: 760px) {
-            .steps-grid, .feat-grid, .form-grid, .footer-grid { grid-template-columns: 1fr; }
+            .steps-grid, .feat-grid, .form-grid, .footer-grid, .tv-body { grid-template-columns: 1fr; }
+            .tv-frame { aspect-ratio: auto; }
             .menu-toggle { display: inline-block; }
             .nav-links {
                 display: none;
