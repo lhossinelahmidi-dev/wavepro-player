@@ -22,6 +22,7 @@
     <!-- Local high-performance players for offline and instant startup -->
     <script src="mpegts.js"></script>
     <script src="hls.min.js"></script>
+    <script src="cloud-sync.js"></script>
     <style>
         :root {
             --bg-black: #060913;
@@ -2683,7 +2684,7 @@
                     </div>
                     
                     <div class="ibo-welcome-url" id="welcomeWebUrl">
-                        https://waveprotv.com
+                        https://wavepro-player.vercel.app/portal.html
                     </div>
 
                     <div class="ibo-welcome-field-group">
@@ -7716,6 +7717,40 @@
             if (liveCard) liveCard.focus();
         }
 
+        async function syncDeviceWithCloud() {
+            if (!window.WaveProCloud || !window.WaveProCloud.isConfigured()) return;
+            try {
+                const info = getDeviceTrialInfo();
+                const remote = await window.WaveProCloud.registerOrSyncDevice({
+                    mac: info.mac,
+                    key: info.key,
+                    status: info.dev.status,
+                    plan: info.dev.plan,
+                    expireDate: info.dev.expireDate,
+                    playlists: getSavedServers()
+                });
+                if (!remote) return;
+                // Apply remote activation/status & playlists pushed from Portal Website
+                let list = [];
+                try { list = JSON.parse(localStorage.getItem('wavepro_managed_devices_v1') || '[]'); } catch(e) {}
+                const idx = list.findIndex(d => d.mac && d.mac.toUpperCase() === info.mac.toUpperCase());
+                const mergedDev = Object.assign({}, info.dev, {
+                    status: remote.status || info.dev.status,
+                    plan: remote.plan || info.dev.plan,
+                    expireDate: remote.expire_date || info.dev.expireDate
+                });
+                if (idx !== -1) list[idx] = mergedDev;
+                else list.unshift(mergedDev);
+                localStorage.setItem('wavepro_managed_devices_v1', JSON.stringify(list));
+
+                if (Array.isArray(remote.playlists) && remote.playlists.length > 0) {
+                    localStorage.setItem(STORAGE_SERVERS, JSON.stringify(remote.playlists));
+                    updateTopBarServerName();
+                    updateDashboardCounters();
+                }
+            } catch(e) {}
+        }
+
         function reloadActivationCheck() {
             const btnReload = document.getElementById('btnWelcomeReload');
             if (btnReload) {
@@ -7723,15 +7758,14 @@
                 btnReload.disabled = true;
             }
 
-            setTimeout(() => {
+            syncDeviceWithCloud().finally(() => {
                 checkDeviceActivation(true);
-                const info = getDeviceTrialInfo();
                 showWelcomeActivationScreen(true);
                 if (btnReload) {
                     btnReload.innerText = 'RELOAD';
                     btnReload.disabled = false;
                 }
-            }, 500);
+            });
         }
 
         function reloadPortal() {
@@ -7957,6 +7991,7 @@
             // Load categories lazily when user enters Live TV / Movies / Series (avoids flooding IPTV panels on page open)
             updateDashboardCounters();
             checkDeviceActivation();
+            syncDeviceWithCloud();
             updateSmartersClock();
 
             const overlay = document.getElementById('unactivatedOverlay');

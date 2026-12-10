@@ -37,7 +37,7 @@ jobs:
           mkdir -p release_apks
           cp android/app/build/outputs/apk/debug/*.apk release_apks/WavePro_TV_v1.0.apk
           mkdir -p release_win/wavepro-player
-          cp index.html download.html manifest.json sw.js hls.min.js mpegts.js admin.html favicon.ico wavepro_app.ico release_win/wavepro-player/
+          cp index.html download.html portal.html cloud-sync.js manifest.json sw.js hls.min.js mpegts.js admin.html favicon.ico wavepro_app.ico release_win/wavepro-player/
           cp -r assets windows release_win/wavepro-player/
           rm -rf release_win/wavepro-player/windows/__pycache__
           cd release_win && zip -r ../release_apks/WavePro_Windows.zip wavepro-player && cd ..
