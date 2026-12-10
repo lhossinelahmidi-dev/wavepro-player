@@ -17,9 +17,9 @@
             --text: #111827;
             --muted: #4b5563;
             --subtle: #6b7280;
-            --accent: #e11d74;
-            --accent-dark: #be185d;
-            --accent-soft: #fdf2f8;
+            --accent: #2563eb;
+            --accent-dark: #1d4ed8;
+            --accent-soft: #eff6ff;
             --navy: #0f172a;
             --radius: 12px;
         }
@@ -193,7 +193,7 @@
             border: 1px solid transparent;
             transition: all 0.16s ease;
         }
-        .btn-primary { background: var(--accent); color: #fff; box-shadow: 0 6px 18px rgba(225, 29, 116, 0.22); }
+        .btn-primary { background: var(--accent); color: #fff; box-shadow: 0 6px 18px rgba(37, 99, 235, 0.24); }
         .btn-primary:hover { background: var(--accent-dark); transform: translateY(-1px); }
         .btn-secondary { background: #fff; color: var(--navy); border-color: var(--border); }
         .btn-secondary:hover { background: var(--bg-alt); border-color: #cbd5e1; }
@@ -249,7 +249,7 @@
             display: grid;
             grid-template-columns: 1.2fr 0.8fr;
             gap: 14px;
-            background: radial-gradient(circle at top right, rgba(225, 29, 116, 0.16), transparent 60%), #0b1120;
+            background: radial-gradient(circle at top right, rgba(37, 99, 235, 0.22), transparent 60%), #0b1120;
         }
         .tv-cards {
             display: grid;
@@ -266,7 +266,7 @@
             justify-content: space-between;
         }
         .tv-card.active {
-            background: linear-gradient(135deg, #be185d, #9d174d);
+            background: linear-gradient(135deg, #2563eb, #1d4ed8);
             border-color: rgba(255,255,255,0.28);
         }
         .tv-card strong { font-size: 0.88rem; display: block; }
@@ -425,7 +425,7 @@
         .field input:focus, .field select:focus, .field textarea:focus {
             outline: none;
             border-color: var(--accent);
-            box-shadow: 0 0 0 3px rgba(225, 29, 116, 0.12);
+            box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.14);
         }
         .status-msg {
             margin-top: 16px;
