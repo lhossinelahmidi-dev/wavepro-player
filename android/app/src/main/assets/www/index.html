@@ -2695,6 +2695,17 @@
                         <div class="ibo-welcome-field-label">Device Key</div>
                         <div class="ibo-welcome-field-val" id="welcomeKeyVal">------</div>
                     </div>
+
+                    <div id="welcomeActivationBox" style="margin-top: 10px; padding-top: 10px; border-top: 1px solid rgba(148,163,184,0.18);">
+                        <div style="font-size: 0.72rem; color: #facc15; font-weight: 700; margin-bottom: 6px;">
+                            Activation: $5 / 1 Year (after 7-day free trial)
+                        </div>
+                        <div style="display: flex; gap: 6px; align-items: center;">
+                            <input type="text" id="welcomeLicenseInput" placeholder="Enter Activation Code (WP1Y-XXXX-XXXX)" style="flex: 1; padding: 7px 10px; border-radius: 6px; border: 1px solid rgba(56,189,248,0.35); background: rgba(2,6,23,0.75); color: #f8fafc; font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.5px;">
+                            <button type="button" class="ibo-welcome-btn btn-primary" style="padding: 7px 12px; font-size: 0.75rem; min-width: auto;" onclick="activateWithLicenseKey()">ACTIVATE</button>
+                        </div>
+                        <div id="welcomeLicenseMsg" style="font-size: 0.7rem; margin-top: 4px; min-height: 14px;"></div>
+                    </div>
                 </div>
 
                 <!-- Buttons Row -->
@@ -4765,19 +4776,8 @@
 
         const STORAGE_SERVERS = 'wavepro_saved_servers_v2';
 
-        // Pre-configured working default server (user's verified line)
-        const DEFAULT_SERVERS = [
-            {
-                id: 'srv_pro',
-                name: 'PRO IPTV',
-                type: 'xtream',
-                host: 'http://play-plus.net',
-                user: 'soufaine12345',
-                pass: 'p8jz0jo85h',
-                url: 'http://play-plus.net:80/get.php?username=soufaine12345&password=p8jz0jo85h&type=m3u_plus&output=mpegts',
-                isActive: true
-            }
-        ];
+        // Empty by default: clients must add/activate their own playlist before watching (IBO Player style)
+        const DEFAULT_SERVERS = [];
 
         let currentSection = 'live'; // 'live', 'vod', 'series'
         let categoriesData = { live: [], vod: [], series: [] };
@@ -4816,7 +4816,7 @@
         function getActiveServer() {
             const servers = getSavedServers();
             const found = servers.find(s => s.isActive);
-            return found || servers[0];
+            return found || servers[0] || { id: '', name: 'No Playlist Added', type: 'xtream', host: '', user: '', pass: '', url: '' };
         }
 
         function updateTopBarServerName() {
@@ -5876,7 +5876,22 @@
             updateDashboardCounters();
         }
 
+        function ensureActiveAccessAndPlaylist() {
+            const trialInfo = getDeviceTrialInfo();
+            if (trialInfo.isSuspended || trialInfo.isExpired) {
+                showWelcomeActivationScreen(true);
+                return false;
+            }
+            const srv = getActiveServer();
+            if (getSavedServers().length === 0 || (!srv.host && !srv.url && !(srv._parsedCats && srv._parsedCats.live && srv._parsedCats.live.length > 0))) {
+                openAddPlaylistModal();
+                return false;
+            }
+            return true;
+        }
+
         function openLiveTv() {
+            if (!ensureActiveAccessAndPlaylist()) return;
             console.log('[WavePro] Navigating to LIVE TV');
             const homeSec = document.getElementById('homeDashboardSection');
             const playerSec = document.getElementById('streamPlayerSection');
@@ -5886,6 +5901,7 @@
         }
 
         function openMovies() {
+            if (!ensureActiveAccessAndPlaylist()) return;
             console.log('[WavePro] Navigating to MOVIES');
             const homeSec = document.getElementById('homeDashboardSection');
             const playerSec = document.getElementById('streamPlayerSection');
@@ -5895,6 +5911,7 @@
         }
 
         function openSeries() {
+            if (!ensureActiveAccessAndPlaylist()) return;
             console.log('[WavePro] Navigating to SERIES');
             const homeSec = document.getElementById('homeDashboardSection');
             const playerSec = document.getElementById('streamPlayerSection');
@@ -6228,7 +6245,7 @@
                                 <button class="btn-action-sm" style="background: var(--accent-blue);" onclick="switchSection(currentSection)">🔄 Retry</button>
                                 <button class="btn-action-sm" style="background: rgba(255,255,255,0.12);" onclick="openServerManager()">📂 Edit Server</button>
                             </div>
-                            <div style="font-size: 0.62rem; color: rgba(148,163,184,0.55); margin-top: 8px;">WavePro v2.12</div>
+                            <div style="font-size: 0.62rem; color: rgba(148,163,184,0.55); margin-top: 8px;">WavePro v2.13</div>
                         </div>
                     `;
                 }
@@ -7510,24 +7527,8 @@
             let exp = new Date(dev.expireDate);
             let diffMs = exp - now;
 
-            // Safeguard: if trial ran out during testing, automatically refresh 7 days!
-            if (diffMs <= 0 && dev.status !== 'suspended') {
-                const trialMs = 7 * 24 * 3600 * 1000;
-                dev.expireDate = new Date(Date.now() + trialMs).toISOString();
-                dev.status = 'trial';
-                exp = new Date(dev.expireDate);
-                diffMs = exp - now;
-                try {
-                    const list = JSON.parse(raw);
-                    const idx = list.findIndex(d => d.mac.toUpperCase() === mac.toUpperCase());
-                    if (idx !== -1) {
-                        list[idx] = dev;
-                        localStorage.setItem('wavepro_managed_devices_v1', JSON.stringify(list));
-                    }
-                } catch(e) {}
-            }
-
-            const daysRemaining = Math.max(1, Math.ceil(diffMs / (1000 * 60 * 60 * 24)));
+            // Strict 7-day trial enforcement: once expired, stay locked until activated ($5 / 1 Year)
+            const daysRemaining = diffMs <= 0 ? 0 : Math.max(1, Math.ceil(diffMs / (1000 * 60 * 60 * 24)));
             const isExpired = diffMs <= 0;
             const isSuspended = dev.status === 'suspended';
             const isFullyPaid = dev.status === 'active' && !isExpired;
@@ -7543,6 +7544,83 @@
                 isTrial: dev.status === 'trial'
             };
         }
+
+        function _waveProHashToken(inputStr) {
+            const alphabet = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
+            let h1 = 0x811c9dc5;
+            let h2 = 0x9e3779b9;
+            for (let i = 0; i < inputStr.length; i++) {
+                const c = inputStr.charCodeAt(i);
+                h1 = Math.imul(h1 ^ c, 0x01000193) >>> 0;
+                h2 = Math.imul(h2 ^ (c + i * 7), 0x85ebca6b) >>> 0;
+            }
+            let out = '';
+            let combined = (BigInt(h1) << 32n) | BigInt(h2);
+            for (let i = 0; i < 8; i++) {
+                out += alphabet[Number(combined & 31n)];
+                combined >>= 5n;
+            }
+            return out.slice(0, 4) + '-' + out.slice(4, 8);
+        }
+
+        function generateWaveProLicenseKey(mac, key, planCode = '1Y') {
+            const normMac = String(mac || '').trim().toUpperCase();
+            const normKey = String(key || '').trim();
+            const plan = String(planCode || '1Y').toUpperCase();
+            return `WP${plan}-${_waveProHashToken(`${normMac}|${normKey}|${plan}|WAVEPRO_PRO_2026_SECRET`)}`;
+        }
+
+        function verifyWaveProLicenseKey(mac, key, rawCode) {
+            const clean = String(rawCode || '').trim().toUpperCase().replace(/\s+/g, '');
+            if (!clean) return null;
+            for (const plan of ['1Y', '2Y', '1M', '3M', '6M']) {
+                if (clean === generateWaveProLicenseKey(mac, key, plan)) {
+                    const days = plan === '2Y' ? 730 : (plan === '6M' ? 180 : (plan === '3M' ? 90 : (plan === '1M' ? 30 : 365)));
+                    return { plan, days };
+                }
+            }
+            return null;
+        }
+
+        function activateWithLicenseKey() {
+            const inputEl = document.getElementById('welcomeLicenseInput');
+            const msgEl = document.getElementById('welcomeLicenseMsg');
+            const info = getDeviceTrialInfo();
+            const code = inputEl ? inputEl.value : '';
+            const match = verifyWaveProLicenseKey(info.mac, info.key, code);
+            if (!match) {
+                if (msgEl) {
+                    msgEl.style.color = '#ef4444';
+                    msgEl.innerText = 'Invalid Activation Code for this MAC & Device Key.';
+                }
+                return;
+            }
+
+            const expireDate = new Date(Date.now() + match.days * 24 * 3600 * 1000).toISOString();
+            let list = [];
+            try { list = JSON.parse(localStorage.getItem('wavepro_managed_devices_v1') || '[]'); } catch(e) {}
+            const idx = list.findIndex(d => d.mac && d.mac.toUpperCase() === info.mac.toUpperCase());
+            const updatedDev = Object.assign({}, info.dev, {
+                mac: info.mac,
+                key: info.key,
+                plan: match.plan === '2Y' ? '24m' : '12m',
+                status: 'active',
+                expireDate: expireDate
+            });
+            if (idx !== -1) list[idx] = updatedDev;
+            else list.unshift(updatedDev);
+            localStorage.setItem('wavepro_managed_devices_v1', JSON.stringify(list));
+
+            if (msgEl) {
+                msgEl.style.color = '#4ade80';
+                msgEl.innerText = `Activated for ${match.days} days!`;
+            }
+            if (inputEl) inputEl.value = '';
+            showWelcomeActivationScreen(true);
+            updateDashboardCounters();
+        }
+        window.activateWithLicenseKey = activateWithLicenseKey;
+        window.generateWaveProLicenseKey = generateWaveProLicenseKey;
 
         function showWelcomeActivationScreen(force = false) {
             const info = getDeviceTrialInfo();
@@ -7575,9 +7653,9 @@
             }
 
             if (info.isExpired) {
-                // 7-day trial ended and device not activated! Screen locks completely!
+                // 7-day trial ended and device not activated! Screen locks completely until $5/1Y activation!
                 if (titleEl) {
-                    titleEl.innerHTML = `<span style="color: #ef4444; font-weight: 800;">Your 7-day trial period has expired</span>`;
+                    titleEl.innerHTML = `<span style="color: #ef4444; font-weight: 800;">7-Day Free Trial Expired — Activate ($5 / 1 Year)</span>`;
                 }
                 if (btnContinue) {
                     btnContinue.style.display = 'none'; // Lock app: cannot continue!
@@ -7619,10 +7697,21 @@
         }
 
         function continueToDashboard() {
+            const trialInfo = getDeviceTrialInfo();
+            if (trialInfo.isSuspended || trialInfo.isExpired) {
+                showWelcomeActivationScreen(true);
+                return;
+            }
             localStorage.setItem('wavepro_seen_welcome_v1', 'true');
             const overlay = document.getElementById('unactivatedOverlay');
             if (overlay) overlay.style.display = 'none';
             openHomeDashboard();
+
+            // Require client to add/activate a playlist first before entering channels
+            if (getSavedServers().length === 0) {
+                openAddPlaylistModal();
+                return;
+            }
             const liveCard = document.querySelector('.ibo-card-live');
             if (liveCard) liveCard.focus();
         }
@@ -7848,8 +7937,8 @@
                 }).catch(() => {});
                 navigator.serviceWorker.addEventListener('controllerchange', () => {
                     try {
-                        if (!sessionStorage.getItem('wp_sw_reloaded_v212')) {
-                            sessionStorage.setItem('wp_sw_reloaded_v212', '1');
+                        if (!sessionStorage.getItem('wp_sw_reloaded_v213')) {
+                            sessionStorage.setItem('wp_sw_reloaded_v213', '1');
                             window.location.reload();
                         }
                     } catch(e) {}

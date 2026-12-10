@@ -1,4 +1,4 @@
-const CACHE_NAME = 'wavepro-v2.12';
+const CACHE_NAME = 'wavepro-v2.13';
 const STATIC_ASSETS = [
     './index.html',
     './manifest.json',

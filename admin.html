@@ -697,6 +697,31 @@
             setTimeout(() => { box.style.display = 'none'; }, 4000);
         }
 
+        function _waveProHashToken(inputStr) {
+            const alphabet = '23456789ABCDEFGHJKLMNPQRSTUVWXYZ';
+            let h1 = 0x811c9dc5;
+            let h2 = 0x9e3779b9;
+            for (let i = 0; i < inputStr.length; i++) {
+                const c = inputStr.charCodeAt(i);
+                h1 = Math.imul(h1 ^ c, 0x01000193) >>> 0;
+                h2 = Math.imul(h2 ^ (c + i * 7), 0x85ebca6b) >>> 0;
+            }
+            let out = '';
+            let combined = (BigInt(h1) << 32n) | BigInt(h2);
+            for (let i = 0; i < 8; i++) {
+                out += alphabet[Number(combined & 31n)];
+                combined >>= 5n;
+            }
+            return out.slice(0, 4) + '-' + out.slice(4, 8);
+        }
+
+        function generateWaveProLicenseKey(mac, key, planCode = '1Y') {
+            const normMac = String(mac || '').trim().toUpperCase();
+            const normKey = String(key || '').trim();
+            const plan = String(planCode || '1Y').toUpperCase();
+            return `WP${plan}-${_waveProHashToken(`${normMac}|${normKey}|${plan}|WAVEPRO_PRO_2026_SECRET`)}`;
+        }
+
         function handleActivateDevice(e) {
             e.preventDefault();
             const mac = document.getElementById('inMac').value.trim().toUpperCase();
@@ -709,12 +734,15 @@
             const srv = servers.find(s => s.id === serverId) || servers[0];
 
             let expDate = new Date();
-            if (plan === '24h') expDate.setHours(expDate.getHours() + 24);
-            else if (plan === '1m') expDate.setMonth(expDate.getMonth() + 1);
-            else if (plan === '3m') expDate.setMonth(expDate.getMonth() + 3);
-            else if (plan === '6m') expDate.setMonth(expDate.getMonth() + 6);
-            else if (plan === '12m') expDate.setFullYear(expDate.getFullYear() + 1);
-            else if (plan === '24m') expDate.setFullYear(expDate.getFullYear() + 2);
+            let licensePlan = '1Y';
+            if (plan === '24h') { expDate.setHours(expDate.getHours() + 24); licensePlan = '1M'; }
+            else if (plan === '1m') { expDate.setMonth(expDate.getMonth() + 1); licensePlan = '1M'; }
+            else if (plan === '3m') { expDate.setMonth(expDate.getMonth() + 3); licensePlan = '3M'; }
+            else if (plan === '6m') { expDate.setMonth(expDate.getMonth() + 6); licensePlan = '6M'; }
+            else if (plan === '12m') { expDate.setFullYear(expDate.getFullYear() + 1); licensePlan = '1Y'; }
+            else if (plan === '24m') { expDate.setFullYear(expDate.getFullYear() + 2); licensePlan = '2Y'; }
+
+            const activationCode = generateWaveProLicenseKey(mac, key, licensePlan);
 
             let list = getManagedDevices();
             // Remove existing with same MAC if any
@@ -728,6 +756,7 @@
                 serverId: srv ? srv.id : 'srv_default',
                 serverName: srv ? srv.name : 'Business Cloud IPTV',
                 plan: plan,
+                activationCode: activationCode,
                 expireDate: expDate.toISOString(),
                 status: 'active',
                 created: new Date().toISOString()
@@ -736,7 +765,7 @@
             list.unshift(newDev);
             saveManagedDevices(list);
 
-            showAlert(`Device ${mac} successfully activated with ${srv ? srv.name : 'server'}!`);
+            showAlert(`Device ${mac} activated! Send Code to client ($5/1Y): ${activationCode}`);
 
             // Clear inputs
             document.getElementById('inMac').value = '';
