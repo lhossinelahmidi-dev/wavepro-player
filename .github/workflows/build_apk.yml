@@ -32,10 +32,15 @@ jobs:
           chmod +x gradlew
           ./gradlew assembleDebug --stacktrace
 
-      - name: Prepare Release APK
+      - name: Prepare Release APK & Windows Package
         run: |
           mkdir -p release_apks
           cp android/app/build/outputs/apk/debug/*.apk release_apks/WavePro_TV_v1.0.apk
+          mkdir -p release_win/wavepro-player
+          cp index.html download.html manifest.json sw.js hls.min.js mpegts.js admin.html favicon.ico wavepro_app.ico release_win/wavepro-player/
+          cp -r assets windows release_win/wavepro-player/
+          rm -rf release_win/wavepro-player/windows/__pycache__
+          cd release_win && zip -r ../release_apks/WavePro_Windows.zip wavepro-player && cd ..
 
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
@@ -48,13 +53,16 @@ jobs:
         if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master' || github.event_name == 'workflow_dispatch'
         with:
           tag_name: v1.0.0
-          name: "WavePro TV Android Release v1.0.0"
+          name: "WavePro TV Official Release"
           body: |
-            ## 🚀 WavePro TV v1.0.0 Official Release
-            
-            - **Direct APK Download**: [WavePro_TV_v1.0.apk](https://github.com/lhossinelahmidi-dev/wavepro-player/releases/download/v1.0.0/WavePro_TV_v1.0.apk)
-            - **Downloader App (Firestick & Android TV)**: Use the direct APK URL in [go.aftvnews.com](https://go.aftvnews.com) to generate a 5-digit code.
-            - **Web Player & iOS**: Run as PWA on [GitHub Pages](https://lhossinelahmidi-dev.github.io/wavepro-player/) via Safari 'Add to Home Screen'.
-          files: release_apks/WavePro_TV_v1.0.apk
+            ## 🚀 WavePro TV Official Downloads
+
+            - **Android & Android TV (APK)**: [WavePro_TV_v1.0.apk](https://github.com/lhossinelahmidi-dev/wavepro-player/releases/download/v1.0.0/WavePro_TV_v1.0.apk)
+            - **Windows PC (Portable ZIP)**: [WavePro_Windows.zip](https://github.com/lhossinelahmidi-dev/wavepro-player/releases/download/v1.0.0/WavePro_Windows.zip)
+            - **Downloader App (Firestick & Android TV)**: Paste the APK link into [go.aftvnews.com](https://go.aftvnews.com) for a short code.
+            - **Web / iPhone Safari**: [Open Web Player](https://wavepro-player.vercel.app/)
+          files: |
+            release_apks/WavePro_TV_v1.0.apk
+            release_apks/WavePro_Windows.zip
           draft: false
           prerelease: false

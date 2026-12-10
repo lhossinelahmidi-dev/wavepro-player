@@ -1,0 +1,162 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Download WavePro TV — Android, TV, Windows & Web</title>
+    <link rel="icon" type="image/x-icon" href="favicon.ico">
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+            background: radial-gradient(circle at top, #0f172a 0%, #050814 70%);
+            color: #f8fafc;
+            min-height: 100vh;
+            padding: 28px 16px 48px;
+        }
+        .wrap { max-width: 980px; margin: 0 auto; }
+        .hero { text-align: center; margin-bottom: 32px; }
+        .badge {
+            display: inline-block;
+            padding: 6px 14px;
+            border-radius: 999px;
+            background: rgba(56, 189, 248, 0.14);
+            border: 1px solid rgba(56, 189, 248, 0.35);
+            color: #38bdf8;
+            font-size: 0.78rem;
+            font-weight: 700;
+            letter-spacing: 0.5px;
+            margin-bottom: 12px;
+        }
+        h1 { font-size: clamp(1.6rem, 4vw, 2.3rem); font-weight: 800; margin-bottom: 10px; }
+        .sub { color: #94a3b8; font-size: 0.95rem; max-width: 620px; margin: 0 auto; line-height: 1.5; }
+        .grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(270px, 1fr));
+            gap: 18px;
+            margin-top: 24px;
+        }
+        .card {
+            background: rgba(15, 23, 42, 0.85);
+            border: 1px solid rgba(148, 163, 184, 0.16);
+            border-radius: 16px;
+            padding: 22px;
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+            box-shadow: 0 12px 30px rgba(0,0,0,0.35);
+        }
+        .card-head { display: flex; align-items: center; gap: 10px; font-size: 1.15rem; font-weight: 700; }
+        .card p { color: #cbd5e1; font-size: 0.88rem; line-height: 1.55; }
+        .steps {
+            background: rgba(2, 6, 23, 0.6);
+            border: 1px solid rgba(148, 163, 184, 0.12);
+            border-radius: 10px;
+            padding: 10px 12px;
+            font-size: 0.8rem;
+            color: #94a3b8;
+            line-height: 1.6;
+        }
+        .steps b { color: #e2e8f0; }
+        .btn {
+            margin-top: auto;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+            padding: 12px 16px;
+            border-radius: 10px;
+            font-weight: 700;
+            font-size: 0.92rem;
+            text-decoration: none;
+            cursor: pointer;
+            border: none;
+            transition: transform 0.15s ease, opacity 0.15s ease;
+        }
+        .btn:hover { transform: translateY(-1px); opacity: 0.95; }
+        .btn-android { background: linear-gradient(135deg, #10b981, #059669); color: #fff; }
+        .btn-win { background: linear-gradient(135deg, #2563eb, #1d4ed8); color: #fff; }
+        .btn-web { background: linear-gradient(135deg, #7c3aed, #6d28d9); color: #fff; }
+        .btn-copy {
+            background: rgba(255,255,255,0.08);
+            color: #e2e8f0;
+            border: 1px solid rgba(255,255,255,0.12);
+            font-size: 0.8rem;
+            padding: 8px 12px;
+        }
+        .url-box {
+            word-break: break-all;
+            font-family: monospace;
+            font-size: 0.72rem;
+            background: rgba(2, 6, 23, 0.8);
+            padding: 8px 10px;
+            border-radius: 8px;
+            color: #38bdf8;
+            border: 1px solid rgba(56, 189, 248, 0.2);
+        }
+        .footer { text-align: center; margin-top: 30px; color: #64748b; font-size: 0.8rem; }
+    </style>
+</head>
+<body>
+    <div class="wrap">
+        <div class="hero">
+            <div class="badge">WAVEPRO TV • OFFICIAL DOWNLOADS</div>
+            <h1>Download WavePro TV</h1>
+            <p class="sub">Choose your device below. Android, Android TV, and Windows connect directly from your own WiFi/4G IP with zero cloud limits.</p>
+        </div>
+
+        <div class="grid">
+            <div class="card">
+                <div class="card-head">🤖 Android &amp; Smart TV (APK)</div>
+                <p>Works on Android phones, Android TV, Google TV, Xiaomi Stick/Box, and Fire TV Stick with remote control (D-pad) support.</p>
+                <div class="steps">
+                    <b>Downloader App (TV):</b><br>
+                    1. Open <b>Downloader</b> on TV<br>
+                    2. Enter the APK URL below (or generate a short code at <b>go.aftvnews.com</b>)<br>
+                    3. Click <b>Install</b> &amp; Open
+                </div>
+                <div class="url-box" id="apkUrlBox">https://github.com/lhossinelahmidi-dev/wavepro-player/releases/download/v1.0.0/WavePro_TV_v1.0.apk</div>
+                <button class="btn btn-copy" onclick="copyApkUrl(this)">📋 Copy APK Link for Downloader</button>
+                <a class="btn btn-android" href="https://github.com/lhossinelahmidi-dev/wavepro-player/releases/download/v1.0.0/WavePro_TV_v1.0.apk">⬇️ Download Android APK</a>
+            </div>
+
+            <div class="card">
+                <div class="card-head">💻 Windows PC (Portable)</div>
+                <p>Includes built-in local streaming engine (4K/TS/M3U8) with zero CORS blocks and full keyboard support.</p>
+                <div class="steps">
+                    <b>How to run on Windows:</b><br>
+                    1. Download &amp; Extract <b>WavePro_Windows.zip</b><br>
+                    2. Open the <b>windows</b> folder<br>
+                    3. Double-click <b>Launch_WavePro_Player.vbs</b> (or <b>.bat</b>)
+                </div>
+                <a class="btn btn-win" href="https://github.com/lhossinelahmidi-dev/wavepro-player/releases/download/v1.0.0/WavePro_Windows.zip">⬇️ Download Windows (.zip)</a>
+            </div>
+
+            <div class="card">
+                <div class="card-head">🍏 iPhone / iPad / Web</div>
+                <p>Instant web player for Safari, Chrome, and Edge — add to your iPhone Home Screen for fullscreen landscape mode.</p>
+                <div class="steps">
+                    <b>iPhone Safari:</b><br>
+                    1. Open Web Player below<br>
+                    2. Tap Share &rarr; <b>Add to Home Screen</b><br>
+                    3. Optional: set a custom Cloudflare Relay in <b>Settings</b>
+                </div>
+                <a class="btn btn-web" href="./index.html">🚀 Open Web Player</a>
+            </div>
+        </div>
+
+        <div class="footer">WavePro TV • v2.12</div>
+    </div>
+
+    <script>
+        function copyApkUrl(btn) {
+            const url = document.getElementById('apkUrlBox').innerText.trim();
+            navigator.clipboard.writeText(url).then(() => {
+                const old = btn.innerText;
+                btn.innerText = '✔ Copied APK Link!';
+                setTimeout(() => { btn.innerText = old; }, 2000);
+            }).catch(() => {});
+        }
+    </script>
+</body>
+</html>
