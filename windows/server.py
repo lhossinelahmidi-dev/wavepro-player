@@ -17,9 +17,14 @@ import time
 import shutil
 import ssl
 
-BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+if getattr(sys, 'frozen', False) and hasattr(sys, '_MEIPASS'):
+    BUNDLE_DIR = sys._MEIPASS
+    BASE_DIR = os.path.dirname(os.path.abspath(sys.executable))
+else:
+    BUNDLE_DIR = os.path.dirname(os.path.abspath(__file__))
+    BASE_DIR = BUNDLE_DIR
 
-# Redirect output for pythonw.exe (windowed mode without console)
+# Redirect output for pythonw.exe / windowed .exe mode
 log_file = os.path.join(BASE_DIR, 'wavepro_engine.log')
 try:
     log_fp = open(log_file, 'a', encoding='utf-8', buffering=1)
@@ -34,7 +39,9 @@ ssl_context.check_hostname = False
 ssl_context.verify_mode = ssl.CERT_NONE
 
 PORT = 5888
-UI_DIR = os.path.join(BASE_DIR, 'ui')
+UI_DIR = os.path.join(BUNDLE_DIR, 'ui')
+if not os.path.isdir(UI_DIR):
+    UI_DIR = os.path.abspath(os.path.join(BUNDLE_DIR, '..'))
 
 USER_AGENT = 'IPTVSmartersPro/3.0.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko)'
 

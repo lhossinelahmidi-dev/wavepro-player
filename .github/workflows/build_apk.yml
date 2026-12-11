@@ -1,4 +1,4 @@
-name: Build WavePro TV Android APK
+name: Build WavePro TV Android APK & Windows App
 
 on:
   push:
@@ -32,15 +32,10 @@ jobs:
           chmod +x gradlew
           ./gradlew assembleDebug --stacktrace
 
-      - name: Prepare Release APK & Windows Package
+      - name: Prepare Release APK
         run: |
           mkdir -p release_apks
           cp android/app/build/outputs/apk/debug/*.apk release_apks/WavePro_TV_v1.0.apk
-          mkdir -p release_win/wavepro-player
-          cp index.html download.html portal.html cloud-sync.js manifest.json sw.js hls.min.js mpegts.js admin.html favicon.ico wavepro_app.ico release_win/wavepro-player/
-          cp -r assets windows release_win/wavepro-player/
-          rm -rf release_win/wavepro-player/windows/__pycache__
-          cd release_win && zip -r ../release_apks/WavePro_Windows.zip wavepro-player && cd ..
 
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
@@ -48,9 +43,60 @@ jobs:
           name: WavePro_TV_v1.0.apk
           path: release_apks/WavePro_TV_v1.0.apk
 
+  build_windows:
+    name: Build Standalone Windows EXE
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install PyInstaller
+        run: pip install pyinstaller
+
+      - name: Bundle Standalone WavePro_TV.exe & ZIP
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path win_ui | Out-Null
+          Copy-Item index.html, manifest.json, sw.js, hls.min.js, mpegts.js, cloud-sync.js, favicon.ico -Destination win_ui
+          Copy-Item assets -Destination win_ui\assets -Recurse
+          pyinstaller --onefile --noconsole --name WavePro_TV --icon windows\wavepro_app.ico --add-data "win_ui;ui" windows\server.py
+          Compress-Archive -Path dist\WavePro_TV.exe -DestinationPath WavePro_Windows.zip -Force
+
+      - name: Upload Windows ZIP Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: WavePro_Windows.zip
+          path: WavePro_Windows.zip
+
+  publish_release:
+    name: Publish Official GitHub Release
+    needs: [build, build_windows]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master' || github.event_name == 'workflow_dispatch'
+
+    steps:
+      - name: Download APK Artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: WavePro_TV_v1.0.apk
+          path: release_files
+
+      - name: Download Windows ZIP Artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: WavePro_Windows.zip
+          path: release_files
+
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
-        if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master' || github.event_name == 'workflow_dispatch'
         with:
           tag_name: v1.0.0
           name: "WavePro TV Official Release"
@@ -58,11 +104,11 @@ jobs:
             ## 🚀 WavePro TV Official Downloads
 
             - **Android & Android TV (APK)**: [WavePro_TV_v1.0.apk](https://github.com/lhossinelahmidi-dev/wavepro-player/releases/download/v1.0.0/WavePro_TV_v1.0.apk)
-            - **Windows PC (Portable ZIP)**: [WavePro_Windows.zip](https://github.com/lhossinelahmidi-dev/wavepro-player/releases/download/v1.0.0/WavePro_Windows.zip)
+            - **Windows PC (Standalone .exe inside ZIP)**: [WavePro_Windows.zip](https://github.com/lhossinelahmidi-dev/wavepro-player/releases/download/v1.0.0/WavePro_Windows.zip)
             - **Downloader App (Firestick & Android TV)**: Paste the APK link into [go.aftvnews.com](https://go.aftvnews.com) for a short code.
-            - **Web / iPhone Safari**: [Open Web Player](https://wavepro-player.vercel.app/)
+            - **Web / Portal**: [WavePro Portal](https://wavepro-player.vercel.app/portal.html)
           files: |
-            release_apks/WavePro_TV_v1.0.apk
-            release_apks/WavePro_Windows.zip
+            release_files/WavePro_TV_v1.0.apk
+            release_files/WavePro_Windows.zip
           draft: false
           prerelease: false
