@@ -331,18 +331,30 @@ def clean_locks(user_data):
 
 def launch_browser_app(port):
     time.sleep(0.5)
-    edge_path = r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe"
-    chrome_path = r"C:\Program Files\Google\Chrome\Application\chrome.exe"
-    browser_bin = edge_path if os.path.exists(edge_path) else chrome_path
-
-    if not os.path.exists(browser_bin):
+    app_url = f"http://127.0.0.1:{port}/index.html?v={int(time.time())}"
+    edge_paths = [
+        r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe",
+        r"C:\Program Files\Microsoft\Edge\Application\msedge.exe",
+    ]
+    chrome_paths = [
+        r"C:\Program Files\Google\Chrome\Application\chrome.exe",
+        r"C:\Program Files (x86)\Google\Chrome\Application\chrome.exe",
+    ]
+    browser_bin = next((p for p in (edge_paths + chrome_paths) if os.path.exists(p)), None)
+    if not browser_bin:
+        import webbrowser
+        webbrowser.open(app_url)
         return
 
-    profile_dir = r"C:\Users\user\AppData\Local\WaveProPlayer_Data"
-    os.makedirs(profile_dir, exist_ok=True)
+    local_app = os.environ.get('LOCALAPPDATA') or os.path.join(os.path.expanduser('~'), 'AppData', 'Local')
+    profile_dir = os.path.join(local_app, 'WaveProPlayer_Data')
+    try:
+        os.makedirs(profile_dir, exist_ok=True)
+    except Exception:
+        profile_dir = os.path.join(os.environ.get('TEMP', '.'), 'WaveProPlayer_Data')
+        os.makedirs(profile_dir, exist_ok=True)
     clean_locks(profile_dir)
 
-    app_url = f"http://127.0.0.1:{port}/index.html?v={int(time.time())}"
     cmd = [
         browser_bin,
         f"--app={app_url}",
