@@ -1,0 +1,142 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Activate ($5 / 1 Year) — WavePro Player</title>
+    <link rel="icon" type="image/x-icon" href="favicon.ico">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="portal.css">
+</head>
+<body>
+    <header class="site-header">
+        <div class="nav-inner">
+            <a href="portal.html" class="brand">
+                <img src="assets/wavepro-icon-transparent.png" alt="WavePro">
+                <span>WavePro Player</span>
+                <span class="brand-tag">PRO</span>
+            </a>
+
+            <button type="button" class="menu-toggle" onclick="document.getElementById('navLinks').classList.toggle('open')">Menu</button>
+
+            <nav class="nav-links" id="navLinks">
+                <a href="portal.html" class="nav-link">Home</a>
+                <a href="manage-playlists.html" class="nav-link">Manage Playlists</a>
+                <a href="activate.html" class="nav-link active">Activate</a>
+                <a href="news.html" class="nav-link">News</a>
+                <a href="faq.html" class="nav-link">FAQ</a>
+                <a href="blogs.html" class="nav-link">Blogs</a>
+                <a href="become-reseller.html" class="nav-link">Become Reseller</a>
+                <a href="contact.html" class="nav-link">Contact</a>
+            </nav>
+
+            <a href="download.html" class="nav-cta">Download App</a>
+        </div>
+    </header>
+
+    <main>
+        <div class="wrap">
+            <div class="portal-card">
+                <h1>Activate Device ($5 / 1 Year)</h1>
+                <p class="portal-sub">Verify your WavePro device MAC Address &amp; Device Key to check trial status or unlock a 1-year subscription.</p>
+
+                <form onsubmit="checkActivationStatus(event)">
+                    <div class="form-grid">
+                        <div class="field">
+                            <label for="actMac">MAC Address</label>
+                            <input type="text" id="actMac" placeholder="44:7d:e0:12:34:56" required>
+                        </div>
+                        <div class="field">
+                            <label for="actKey">Device Key</label>
+                            <input type="text" id="actKey" placeholder="123456" required>
+                        </div>
+                    </div>
+                    <button type="submit" class="btn btn-primary">Check Device</button>
+                </form>
+
+                <div id="actStatus" class="status-msg"></div>
+
+                <div id="actActions" style="display: none; margin-top: 22px; padding-top: 20px; border-top: 1px solid var(--border);">
+                    <p style="font-size: 0.92rem; color: var(--muted); margin-bottom: 14px;">
+                        Device verified. Activation fee: <strong>$5.00 USD / 1 Year (365 days)</strong>. Contact support or your reseller to receive your activation key.
+                    </p>
+                    <a href="contact.html" class="btn btn-dark">Request Activation ($5 / 1Y)</a>
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <footer class="site-footer">
+        <div class="footer-grid">
+            <div class="footer-col">
+                <h4>WavePro Player</h4>
+                <p style="font-size: 0.85rem; line-height: 1.6;">WavePro is a standalone media player application. We do not sell, host, or provide any playlists, channels, or media content.</p>
+            </div>
+            <div class="footer-col">
+                <h4>Portal</h4>
+                <ul class="footer-links">
+                    <li><a href="portal.html">Home</a></li>
+                    <li><a href="manage-playlists.html">Manage Playlists</a></li>
+                    <li><a href="activate.html">Activate ($5/Year)</a></li>
+                    <li><a href="become-reseller.html">Become Reseller</a></li>
+                </ul>
+            </div>
+            <div class="footer-col">
+                <h4>Resources</h4>
+                <ul class="footer-links">
+                    <li><a href="news.html">News</a></li>
+                    <li><a href="faq.html">FAQ</a></li>
+                    <li><a href="blogs.html">Blogs</a></li>
+                    <li><a href="contact.html">Contact</a></li>
+                </ul>
+            </div>
+            <div class="footer-col">
+                <h4>Downloads</h4>
+                <ul class="footer-links">
+                    <li><a href="download.html">Android TV &amp; Mobile APK</a></li>
+                    <li><a href="download.html">Windows PC Package</a></li>
+                    <li><a href="index.html">Web Player</a></li>
+                </ul>
+            </div>
+        </div>
+        <div class="footer-bottom">
+            <span>&copy; 2026 WavePro Player. All rights reserved.</span>
+            <span>Software Media Player Only</span>
+        </div>
+    </footer>
+
+    <script src="cloud-sync.js"></script>
+    <script>
+        async function checkActivationStatus(e) {
+            e.preventDefault();
+            const mac = document.getElementById('actMac').value.trim().toUpperCase();
+            const key = document.getElementById('actKey').value.trim();
+            const el = document.getElementById('actStatus');
+            el.className = 'status-msg status-info';
+            el.innerText = 'Checking device...';
+
+            let dev = null;
+            if (window.WaveProCloud && window.WaveProCloud.isConfigured()) {
+                dev = await window.WaveProCloud.fetchDevice(mac, key);
+            } else {
+                try {
+                    const list = JSON.parse(localStorage.getItem('wavepro_managed_devices_v1') || '[]');
+                    dev = list.find(d => d.mac && d.mac.toUpperCase() === mac && String(d.key) === key) || null;
+                } catch(err) {}
+            }
+            if (!dev) {
+                document.getElementById('actActions').style.display = 'none';
+                el.className = 'status-msg status-err';
+                el.innerText = 'Device not found. Open WavePro app on the device first so its MAC & Key are registered.';
+                return;
+            }
+            const exp = dev.expire_date || dev.expireDate || '';
+            el.className = 'status-msg status-ok';
+            el.innerText = `Device ${dev.mac} — Status: ${String(dev.status || 'trial').toUpperCase()} (Expires: ${exp.split('T')[0]})`;
+            document.getElementById('actActions').style.display = 'block';
+        }
+    </script>
+</body>
+</html>

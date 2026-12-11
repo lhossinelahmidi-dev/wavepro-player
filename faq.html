@@ -1,0 +1,108 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>FAQ — WavePro Player</title>
+    <link rel="icon" type="image/x-icon" href="favicon.ico">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="portal.css">
+</head>
+<body>
+    <header class="site-header">
+        <div class="nav-inner">
+            <a href="portal.html" class="brand">
+                <img src="assets/wavepro-icon-transparent.png" alt="WavePro">
+                <span>WavePro Player</span>
+                <span class="brand-tag">PRO</span>
+            </a>
+
+            <button type="button" class="menu-toggle" onclick="document.getElementById('navLinks').classList.toggle('open')">Menu</button>
+
+            <nav class="nav-links" id="navLinks">
+                <a href="portal.html" class="nav-link">Home</a>
+                <a href="manage-playlists.html" class="nav-link">Manage Playlists</a>
+                <a href="activate.html" class="nav-link">Activate</a>
+                <a href="news.html" class="nav-link">News</a>
+                <a href="faq.html" class="nav-link active">FAQ</a>
+                <a href="blogs.html" class="nav-link">Blogs</a>
+                <a href="become-reseller.html" class="nav-link">Become Reseller</a>
+                <a href="contact.html" class="nav-link">Contact</a>
+            </nav>
+
+            <a href="download.html" class="nav-cta">Download App</a>
+        </div>
+    </header>
+
+    <main>
+        <div class="wrap" style="padding-top: 48px; padding-bottom: 48px;">
+            <div class="sec-head">
+                <h1>Frequently Asked Questions</h1>
+                <p>Common questions about installation, playlists, and device activation.</p>
+            </div>
+            <div class="faq-wrap">
+                <div class="faq-item open">
+                    <button type="button" class="faq-q" onclick="this.parentElement.classList.toggle('open')">Does WavePro include any channels or playlists? <span>+</span></button>
+                    <div class="faq-a">No. WavePro is strictly a media player application. You must add your own M3U or Xtream playlist in <a href="manage-playlists.html" style="color: var(--accent); text-decoration: underline;">Manage Playlists</a> or inside the app.</div>
+                </div>
+                <div class="faq-item">
+                    <button type="button" class="faq-q" onclick="this.parentElement.classList.toggle('open')">How long is the free trial and how much does activation cost? <span>+</span></button>
+                    <div class="faq-a">Every newly installed device receives a 7-day free trial. After 7 days, a 1-year activation costs $5 per device on the <a href="activate.html" style="color: var(--accent); text-decoration: underline;">Activate</a> page.</div>
+                </div>
+                <div class="faq-item">
+                    <button type="button" class="faq-q" onclick="this.parentElement.classList.toggle('open')">Where do I find my MAC Address and Device Key? <span>+</span></button>
+                    <div class="faq-a">Open WavePro on your TV, phone, or Windows PC. Your MAC Address and 6-digit Device Key appear immediately on the activation screen and inside Account settings.</div>
+                </div>
+                <div class="faq-item">
+                    <button type="button" class="faq-q" onclick="this.parentElement.classList.toggle('open')">How do I install WavePro on Android TV using Downloader? <span>+</span></button>
+                    <div class="faq-a">Open Downloader on your Android TV or Fire Stick, enter your short code (or the direct APK URL from our <a href="download.html" style="color: var(--accent); text-decoration: underline;">Download</a> page), and click Install.</div>
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <footer class="site-footer">
+        <div class="footer-grid">
+            <div class="footer-col">
+                <h4>WavePro Player</h4>
+                <p style="font-size: 0.85rem; line-height: 1.6;">WavePro is a standalone media player application. We do not sell, host, or provide any playlists, channels, or media content.</p>
+            </div>
+            <div class="footer-col">
+                <h4>Portal</h4>
+                <ul class="footer-links">
+                    <li><a href="portal.html">Home</a></li>
+                    <li><a href="manage-playlists.html">Manage Playlists</a></li>
+                    <li><a href="activate.html">Activate ($5/Year)</a></li>
+                    <li><a href="become-reseller.html">Become Reseller</a></li>
+                </ul>
+            </div>
+            <div class="footer-col">
+                <h4>Resources</h4>
+                <ul class="footer-links">
+                    <li><a href="news.html">News</a></li>
+                    <li><a href="faq.html">FAQ</a></li>
+                    <li><a href="blogs.html">Blogs</a></li>
+                    <li><a href="contact.html">Contact</a></li>
+                </ul>
+            </div>
+            <div class="footer-col">
+                <h4>Downloads</h4>
+                <ul class="footer-links">
+                    <li><a href="download.html">Android TV &amp; Mobile APK</a></li>
+                    <li><a href="download.html">Windows PC Package</a></li>
+                    <li><a href="index.html">Web Player</a></li>
+                </ul>
+            </div>
+        </div>
+        <div class="footer-bottom">
+            <span>&copy; 2026 WavePro Player. All rights reserved.</span>
+            <span>Software Media Player Only</span>
+        </div>
+    </footer>
+
+    <script src="cloud-sync.js"></script>
+
+</body>
+</html>

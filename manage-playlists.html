@@ -1,0 +1,235 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Manage Playlists — WavePro Player</title>
+    <link rel="icon" type="image/x-icon" href="favicon.ico">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="portal.css">
+</head>
+<body>
+    <header class="site-header">
+        <div class="nav-inner">
+            <a href="portal.html" class="brand">
+                <img src="assets/wavepro-icon-transparent.png" alt="WavePro">
+                <span>WavePro Player</span>
+                <span class="brand-tag">PRO</span>
+            </a>
+
+            <button type="button" class="menu-toggle" onclick="document.getElementById('navLinks').classList.toggle('open')">Menu</button>
+
+            <nav class="nav-links" id="navLinks">
+                <a href="portal.html" class="nav-link">Home</a>
+                <a href="manage-playlists.html" class="nav-link active">Manage Playlists</a>
+                <a href="activate.html" class="nav-link">Activate</a>
+                <a href="news.html" class="nav-link">News</a>
+                <a href="faq.html" class="nav-link">FAQ</a>
+                <a href="blogs.html" class="nav-link">Blogs</a>
+                <a href="become-reseller.html" class="nav-link">Become Reseller</a>
+                <a href="contact.html" class="nav-link">Contact</a>
+            </nav>
+
+            <a href="download.html" class="nav-cta">Download App</a>
+        </div>
+    </header>
+
+    <main>
+        <div class="wrap">
+            <div class="portal-card">
+                <h1>Manage Playlists</h1>
+                <p class="portal-sub">Enter the MAC Address and Device Key displayed inside your WavePro app. Only registered WavePro devices can add or update playlists.</p>
+
+                <form onsubmit="verifyManageDevice(event)">
+                    <div class="form-grid">
+                        <div class="field">
+                            <label for="mgMac">MAC Address</label>
+                            <input type="text" id="mgMac" placeholder="44:7d:e0:12:34:56" required>
+                        </div>
+                        <div class="field">
+                            <label for="mgKey">Device Key</label>
+                            <input type="text" id="mgKey" placeholder="123456" required>
+                        </div>
+                    </div>
+                    <button type="submit" class="btn btn-primary">Verify Device</button>
+                </form>
+
+                <div id="mgStatus" class="status-msg"></div>
+
+                <div id="mgWorkspace" style="display: none; margin-top: 26px; padding-top: 22px; border-top: 1px solid var(--border);">
+                    <h3 style="font-size: 1.05rem; margin-bottom: 14px; color: var(--navy);">Add Playlist to Device</h3>
+                    <form onsubmit="addPortalPlaylist(event)">
+                        <div class="form-grid">
+                            <div class="field">
+                                <label for="plName">Playlist Name</label>
+                                <input type="text" id="plName" placeholder="My Server" required>
+                            </div>
+                            <div class="field">
+                                <label for="plType">Type</label>
+                                <select id="plType" onchange="togglePortalPlFields()">
+                                    <option value="xtream">Xtream Codes API</option>
+                                    <option value="m3u">M3U URL</option>
+                                </select>
+                            </div>
+                        </div>
+                        <div id="plXtreamFields" class="form-grid">
+                            <div class="field">
+                                <label for="plHost">Host URL</label>
+                                <input type="text" id="plHost" placeholder="http://domain.com:8080">
+                            </div>
+                            <div class="field">
+                                <label for="plUser">Username</label>
+                                <input type="text" id="plUser" placeholder="Username">
+                            </div>
+                            <div class="field">
+                                <label for="plPass">Password</label>
+                                <input type="text" id="plPass" placeholder="Password">
+                            </div>
+                        </div>
+                        <div id="plM3uField" class="field" style="display: none; margin-bottom: 16px;">
+                            <label for="plUrl">M3U Playlist URL</label>
+                            <input type="url" id="plUrl" placeholder="http://domain.com:8080/get.php?...">
+                        </div>
+                        <button type="submit" class="btn btn-dark">Save Playlist to Device</button>
+                    </form>
+                    <div id="mgPlaylistList" class="playlist-items"></div>
+                </div>
+            </div>
+        </div>
+    </main>
+
+    <footer class="site-footer">
+        <div class="footer-grid">
+            <div class="footer-col">
+                <h4>WavePro Player</h4>
+                <p style="font-size: 0.85rem; line-height: 1.6;">WavePro is a standalone media player application. We do not sell, host, or provide any playlists, channels, or media content.</p>
+            </div>
+            <div class="footer-col">
+                <h4>Portal</h4>
+                <ul class="footer-links">
+                    <li><a href="portal.html">Home</a></li>
+                    <li><a href="manage-playlists.html">Manage Playlists</a></li>
+                    <li><a href="activate.html">Activate ($5/Year)</a></li>
+                    <li><a href="become-reseller.html">Become Reseller</a></li>
+                </ul>
+            </div>
+            <div class="footer-col">
+                <h4>Resources</h4>
+                <ul class="footer-links">
+                    <li><a href="news.html">News</a></li>
+                    <li><a href="faq.html">FAQ</a></li>
+                    <li><a href="blogs.html">Blogs</a></li>
+                    <li><a href="contact.html">Contact</a></li>
+                </ul>
+            </div>
+            <div class="footer-col">
+                <h4>Downloads</h4>
+                <ul class="footer-links">
+                    <li><a href="download.html">Android TV &amp; Mobile APK</a></li>
+                    <li><a href="download.html">Windows PC Package</a></li>
+                    <li><a href="index.html">Web Player</a></li>
+                </ul>
+            </div>
+        </div>
+        <div class="footer-bottom">
+            <span>&copy; 2026 WavePro Player. All rights reserved.</span>
+            <span>Software Media Player Only</span>
+        </div>
+    </footer>
+
+    <script src="cloud-sync.js"></script>
+    <script>
+        let verifiedDevice = null;
+        function togglePortalPlFields() {
+            const t = document.getElementById('plType').value;
+            document.getElementById('plXtreamFields').style.display = t === 'xtream' ? 'grid' : 'none';
+            document.getElementById('plM3uField').style.display = t === 'm3u' ? 'block' : 'none';
+        }
+        function setBoxStatus(elId, cls, text) {
+            const el = document.getElementById(elId);
+            el.className = 'status-msg ' + cls;
+            el.innerText = text;
+        }
+        async function lookupDevice(mac, key) {
+            const normMac = mac.trim().toUpperCase();
+            const normKey = key.trim();
+            if (window.WaveProCloud && window.WaveProCloud.isConfigured()) {
+                return await window.WaveProCloud.fetchDevice(normMac, normKey);
+            }
+            try {
+                const list = JSON.parse(localStorage.getItem('wavepro_managed_devices_v1') || '[]');
+                return list.find(d => d.mac && d.mac.toUpperCase() === normMac && String(d.key) === normKey) || null;
+            } catch (e) { return null; }
+        }
+        async function verifyManageDevice(e) {
+            e.preventDefault();
+            const mac = document.getElementById('mgMac').value.trim();
+            const key = document.getElementById('mgKey').value.trim();
+            setBoxStatus('mgStatus', 'status-info', 'Checking device registration...');
+            const dev = await lookupDevice(mac, key);
+            if (!dev) {
+                verifiedDevice = null;
+                document.getElementById('mgWorkspace').style.display = 'none';
+                setBoxStatus('mgStatus', 'status-err', (!window.WaveProCloud || !window.WaveProCloud.isConfigured())
+                    ? 'Cloud database is not linked yet (set Supabase keys in cloud-sync.js) and this MAC/Key was not found in this browser.'
+                    : 'MAC Address or Device Key does not match any registered WavePro app.');
+                return;
+            }
+            verifiedDevice = dev;
+            setBoxStatus('mgStatus', 'status-ok', `Verified WavePro device: ${dev.mac} (${String(dev.status || 'trial').toUpperCase()})`);
+            document.getElementById('mgWorkspace').style.display = 'block';
+            renderPortalPlaylists(dev.playlists || []);
+        }
+        function renderPortalPlaylists(list) {
+            const box = document.getElementById('mgPlaylistList');
+            box.innerHTML = '';
+            if (!list || list.length === 0) {
+                box.innerHTML = '<div style="font-size:0.86rem; color:#64748b;">No playlists saved on this device yet.</div>';
+                return;
+            }
+            list.forEach((p, idx) => {
+                const row = document.createElement('div');
+                row.className = 'pl-item';
+                row.innerHTML = `<div class="pl-item-meta"><strong>${p.name || 'Playlist'}</strong><span>${p.type === 'm3u' ? (p.url || '') : ((p.host || '') + ' (' + (p.user || '') + ')')}</span></div><button type="button" class="btn btn-secondary" style="padding:7px 12px; font-size:0.8rem;" onclick="removePortalPlaylist(${idx})">Remove</button>`;
+                box.appendChild(row);
+            });
+        }
+        async function addPortalPlaylist(e) {
+            e.preventDefault();
+            if (!verifiedDevice) return;
+            const name = document.getElementById('plName').value.trim();
+            const type = document.getElementById('plType').value;
+            const item = { id: 'srv_' + Date.now(), name, type, isActive: true };
+            if (type === 'xtream') {
+                item.host = document.getElementById('plHost').value.trim();
+                item.user = document.getElementById('plUser').value.trim();
+                item.pass = document.getElementById('plPass').value.trim();
+            } else {
+                item.url = document.getElementById('plUrl').value.trim();
+            }
+            const nextList = (verifiedDevice.playlists || []).concat([item]);
+            if (window.WaveProCloud && window.WaveProCloud.isConfigured()) {
+                const res = await window.WaveProCloud.updateDevicePlaylists(verifiedDevice.mac, verifiedDevice.key || verifiedDevice.device_key, nextList);
+                if (!res.ok) { setBoxStatus('mgStatus', 'status-err', 'Could not save playlist: ' + res.reason); return; }
+                verifiedDevice = res.device;
+            } else {
+                verifiedDevice.playlists = nextList;
+            }
+            renderPortalPlaylists(verifiedDevice.playlists || []);
+            setBoxStatus('mgStatus', 'status-ok', 'Playlist saved. Click RELOAD inside the WavePro app to sync.');
+            e.target.reset();
+        }
+        async function removePortalPlaylist(idx) {
+            if (!verifiedDevice) return;
+            const nextList = (verifiedDevice.playlists || []).filter((_, i) => i !== idx);
+            if (window.WaveProCloud && window.WaveProCloud.isConfigured()) {
+                const res = await window.WaveProCloud.updateDevicePlaylists(verifiedDevice.mac, verifiedDevice.key || verifiedDevice.device_key, nextList);
+                if (res.ok) verifiedDevice = res.device;
+            } else { verifiedDevice.playlists = nextList; }
+            renderPortalPlaylists(verifiedDevice.playlists || []);
+        }
+    </script>
+</body>
+</html>

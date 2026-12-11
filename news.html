@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>News — WavePro Player</title>
+    <link rel="icon" type="image/x-icon" href="favicon.ico">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="portal.css">
+</head>
+<body>
+    <header class="site-header">
+        <div class="nav-inner">
+            <a href="portal.html" class="brand">
+                <img src="assets/wavepro-icon-transparent.png" alt="WavePro">
+                <span>WavePro Player</span>
+                <span class="brand-tag">PRO</span>
+            </a>
+
+            <button type="button" class="menu-toggle" onclick="document.getElementById('navLinks').classList.toggle('open')">Menu</button>
+
+            <nav class="nav-links" id="navLinks">
+                <a href="portal.html" class="nav-link">Home</a>
+                <a href="manage-playlists.html" class="nav-link">Manage Playlists</a>
+                <a href="activate.html" class="nav-link">Activate</a>
+                <a href="news.html" class="nav-link active">News</a>
+                <a href="faq.html" class="nav-link">FAQ</a>
+                <a href="blogs.html" class="nav-link">Blogs</a>
+                <a href="become-reseller.html" class="nav-link">Become Reseller</a>
+                <a href="contact.html" class="nav-link">Contact</a>
+            </nav>
+
+            <a href="download.html" class="nav-cta">Download App</a>
+        </div>
+    </header>
+
+    <main>
+        <div class="article-grid">
+            <h1 style="font-size: 1.8rem; color: var(--navy); font-weight: 600;">News &amp; Updates</h1>
+            <div class="article-card">
+                <div class="article-meta">DECEMBER 2026 &bull; RELEASE</div>
+                <h3>WavePro v2.13 &mdash; Strict Trial Lock &amp; Portal Sync</h3>
+                <p>Added mandatory playlist setup on first launch, strict 7-day trial expiration, device-bound 1-year activation codes ($5/year), and the official <a href="manage-playlists.html" style="color: var(--accent); text-decoration: underline;">Manage Playlists</a> portal.</p>
+            </div>
+            <div class="article-card">
+                <div class="article-meta">DECEMBER 2026 &bull; PERFORMANCE</div>
+                <h3>Batched Channel Rendering &amp; Offline Caching</h3>
+                <p>Categories and large channel groups cache locally in IndexedDB and render smoothly without freezing Smart TV boxes or mobile browsers.</p>
+            </div>
+        </div>
+    </main>
+
+    <footer class="site-footer">
+        <div class="footer-grid">
+            <div class="footer-col">
+                <h4>WavePro Player</h4>
+                <p style="font-size: 0.85rem; line-height: 1.6;">WavePro is a standalone media player application. We do not sell, host, or provide any playlists, channels, or media content.</p>
+            </div>
+            <div class="footer-col">
+                <h4>Portal</h4>
+                <ul class="footer-links">
+                    <li><a href="portal.html">Home</a></li>
+                    <li><a href="manage-playlists.html">Manage Playlists</a></li>
+                    <li><a href="activate.html">Activate ($5/Year)</a></li>
+                    <li><a href="become-reseller.html">Become Reseller</a></li>
+                </ul>
+            </div>
+            <div class="footer-col">
+                <h4>Resources</h4>
+                <ul class="footer-links">
+                    <li><a href="news.html">News</a></li>
+                    <li><a href="faq.html">FAQ</a></li>
+                    <li><a href="blogs.html">Blogs</a></li>
+                    <li><a href="contact.html">Contact</a></li>
+                </ul>
+            </div>
+            <div class="footer-col">
+                <h4>Downloads</h4>
+                <ul class="footer-links">
+                    <li><a href="download.html">Android TV &amp; Mobile APK</a></li>
+                    <li><a href="download.html">Windows PC Package</a></li>
+                    <li><a href="index.html">Web Player</a></li>
+                </ul>
+            </div>
+        </div>
+        <div class="footer-bottom">
+            <span>&copy; 2026 WavePro Player. All rights reserved.</span>
+            <span>Software Media Player Only</span>
+        </div>
+    </footer>
+
+    <script src="cloud-sync.js"></script>
+
+</body>
+</html>

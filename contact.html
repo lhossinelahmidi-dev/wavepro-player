@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Contact — WavePro Player</title>
+    <link rel="icon" type="image/x-icon" href="favicon.ico">
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="portal.css">
+</head>
+<body>
+    <header class="site-header">
+        <div class="nav-inner">
+            <a href="portal.html" class="brand">
+                <img src="assets/wavepro-icon-transparent.png" alt="WavePro">
+                <span>WavePro Player</span>
+                <span class="brand-tag">PRO</span>
+            </a>
+
+            <button type="button" class="menu-toggle" onclick="document.getElementById('navLinks').classList.toggle('open')">Menu</button>
+
+            <nav class="nav-links" id="navLinks">
+                <a href="portal.html" class="nav-link">Home</a>
+                <a href="manage-playlists.html" class="nav-link">Manage Playlists</a>
+                <a href="activate.html" class="nav-link">Activate</a>
+                <a href="news.html" class="nav-link">News</a>
+                <a href="faq.html" class="nav-link">FAQ</a>
+                <a href="blogs.html" class="nav-link">Blogs</a>
+                <a href="become-reseller.html" class="nav-link">Become Reseller</a>
+                <a href="contact.html" class="nav-link active">Contact</a>
+            </nav>
+
+            <a href="download.html" class="nav-cta">Download App</a>
+        </div>
+    </header>
+
+    <main>
+        <div class="wrap">
+            <div class="portal-card">
+                <h1>Contact &amp; Support</h1>
+                <p class="portal-sub">Need a 1-year activation ($5), reseller account, or technical help? Send your MAC Address and Device Key below.</p>
+                <form onsubmit="submitContactForm(event)">
+                    <div class="form-grid">
+                        <div class="field"><label for="ctName">Your Name</label><input type="text" id="ctName" required></div>
+                        <div class="field"><label for="ctMac">Device MAC (Optional)</label><input type="text" id="ctMac" placeholder="44:7d:e0:..."></div>
+                    </div>
+                    <div class="field" style="margin-bottom: 16px;">
+                        <label for="ctMsg">Message</label>
+                        <textarea id="ctMsg" rows="4" required placeholder="Include your MAC Address &amp; Device Key..."></textarea>
+                    </div>
+                    <button type="submit" class="btn btn-primary">Send Message</button>
+                </form>
+                <div id="ctStatus" class="status-msg"></div>
+            </div>
+        </div>
+    </main>
+
+    <footer class="site-footer">
+        <div class="footer-grid">
+            <div class="footer-col">
+                <h4>WavePro Player</h4>
+                <p style="font-size: 0.85rem; line-height: 1.6;">WavePro is a standalone media player application. We do not sell, host, or provide any playlists, channels, or media content.</p>
+            </div>
+            <div class="footer-col">
+                <h4>Portal</h4>
+                <ul class="footer-links">
+                    <li><a href="portal.html">Home</a></li>
+                    <li><a href="manage-playlists.html">Manage Playlists</a></li>
+                    <li><a href="activate.html">Activate ($5/Year)</a></li>
+                    <li><a href="become-reseller.html">Become Reseller</a></li>
+                </ul>
+            </div>
+            <div class="footer-col">
+                <h4>Resources</h4>
+                <ul class="footer-links">
+                    <li><a href="news.html">News</a></li>
+                    <li><a href="faq.html">FAQ</a></li>
+                    <li><a href="blogs.html">Blogs</a></li>
+                    <li><a href="contact.html">Contact</a></li>
+                </ul>
+            </div>
+            <div class="footer-col">
+                <h4>Downloads</h4>
+                <ul class="footer-links">
+                    <li><a href="download.html">Android TV &amp; Mobile APK</a></li>
+                    <li><a href="download.html">Windows PC Package</a></li>
+                    <li><a href="index.html">Web Player</a></li>
+                </ul>
+            </div>
+        </div>
+        <div class="footer-bottom">
+            <span>&copy; 2026 WavePro Player. All rights reserved.</span>
+            <span>Software Media Player Only</span>
+        </div>
+    </footer>
+
+    <script src="cloud-sync.js"></script>
+    <script>
+        function submitContactForm(e) {
+            e.preventDefault();
+            const el = document.getElementById('ctStatus');
+            el.className = 'status-msg status-ok';
+            el.innerText = 'Request noted. Include your MAC & Device Key when messaging support for $5 / 1-Year activation.';
+            e.target.reset();
+        }
+    </script>
+</body>
+</html>

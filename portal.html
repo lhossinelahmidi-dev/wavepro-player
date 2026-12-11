@@ -3,654 +3,77 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>WavePro Player — Smart TV &amp; Media Player Portal</title>
+    <title>Home — WavePro Player</title>
     <link rel="icon" type="image/x-icon" href="favicon.ico">
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700&display=swap" rel="stylesheet">
-    <style>
-        :root {
-            --bg: #ffffff;
-            --bg-alt: #f8fafc;
-            --bg-dark: #0b1120;
-            --border: #e5e7eb;
-            --text: #111827;
-            --muted: #4b5563;
-            --subtle: #6b7280;
-            --accent: #2563eb;
-            --accent-dark: #1d4ed8;
-            --accent-soft: #eff6ff;
-            --navy: #0f172a;
-            --radius: 12px;
-        }
-        * { box-sizing: border-box; margin: 0; padding: 0; }
-        body {
-            font-family: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-            font-weight: 300;
-            background: var(--bg);
-            color: var(--text);
-            line-height: 1.65;
-            -webkit-font-smoothing: antialiased;
-        }
-        a { color: inherit; text-decoration: none; }
-
-        /* Astra Header */
-        .site-header {
-            position: sticky;
-            top: 0;
-            z-index: 60;
-            background: rgba(255, 255, 255, 0.96);
-            border-bottom: 1px solid var(--border);
-            backdrop-filter: blur(10px);
-        }
-        .nav-inner {
-            max-width: 1220px;
-            margin: 0 auto;
-            padding: 14px 24px;
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-            gap: 20px;
-        }
-        .brand {
-            display: flex;
-            align-items: center;
-            gap: 10px;
-            font-weight: 800;
-            font-size: 1.15rem;
-            letter-spacing: -0.02em;
-            color: var(--navy);
-            white-space: nowrap;
-        }
-        .brand img { width: 34px; height: 34px; object-fit: contain; }
-        .brand-tag {
-            font-size: 0.7rem;
-            font-weight: 700;
-            background: var(--accent-soft);
-            color: var(--accent);
-            padding: 2px 7px;
-            border-radius: 999px;
-            letter-spacing: 0.03em;
-        }
-        .nav-links {
-            display: flex;
-            align-items: center;
-            gap: 22px;
-        }
-        .nav-link {
-            font-size: 0.9rem;
-            font-weight: 300;
-            color: var(--muted);
-            cursor: pointer;
-            background: none;
-            border: none;
-            padding: 6px 0;
-            position: relative;
-            transition: color 0.15s ease;
-            white-space: nowrap;
-        }
-        .nav-link:hover, .nav-link.active { color: var(--accent); }
-        .nav-link.active::after {
-            content: "";
-            position: absolute;
-            left: 0;
-            right: 0;
-            bottom: -2px;
-            height: 2px;
-            background: var(--accent);
-            border-radius: 2px;
-        }
-        .nav-cta {
-            display: inline-flex;
-            align-items: center;
-            gap: 6px;
-            padding: 9px 16px;
-            border-radius: 8px;
-            background: var(--navy);
-            color: #fff;
-            font-size: 0.85rem;
-            font-weight: 600;
-            white-space: nowrap;
-            transition: background 0.15s ease;
-        }
-        .nav-cta:hover { background: #1e293b; }
-        .menu-toggle {
-            display: none;
-            background: #fff;
-            border: 1px solid var(--border);
-            border-radius: 8px;
-            padding: 7px 12px;
-            font-size: 0.88rem;
-            font-weight: 600;
-            cursor: pointer;
-        }
-
-        /* Sections & Containers */
-        .page-section { display: none; }
-        .page-section.active { display: block; }
-        .wrap { max-width: 1220px; margin: 0 auto; padding: 0 24px; }
-        .band { padding: 68px 0; }
-        .band-alt { background: var(--bg-alt); border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); }
-
-        /* Hero (IBO Player Inspired) */
-        .hero-band {
-            padding: 56px 0 64px;
-            background: linear-gradient(180deg, #ffffff 0%, #f9fafb 100%);
-            border-bottom: 1px solid var(--border);
-        }
-        .hero-grid {
-            display: grid;
-            grid-template-columns: 1.08fr 0.92fr;
-            gap: 48px;
-            align-items: center;
-        }
-        .hero-grid > * { min-width: 0; }
-        .eyebrow {
-            display: inline-flex;
-            align-items: center;
-            gap: 8px;
-            padding: 6px 12px;
-            border-radius: 999px;
-            background: var(--accent-soft);
-            color: var(--accent-dark);
-            font-size: 0.78rem;
-            font-weight: 700;
-            margin-bottom: 18px;
-        }
-        .eyebrow-dot {
-            width: 7px;
-            height: 7px;
-            border-radius: 50%;
-            background: var(--accent);
-        }
-        .hero h1 {
-            font-size: clamp(2.1rem, 4vw, 3.15rem);
-            font-weight: 300;
-            letter-spacing: -0.03em;
-            line-height: 1.15;
-            color: var(--navy);
-            margin-bottom: 18px;
-        }
-        .hero h1 span { color: var(--accent); font-weight: 500; }
-        .hero-lead {
-            font-size: 1.06rem;
-            font-weight: 300;
-            color: var(--muted);
-            max-width: 540px;
-            margin-bottom: 28px;
-        }
-        .btn-row { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; }
-        .btn {
-            display: inline-flex;
-            align-items: center;
-            justify-content: center;
-            gap: 8px;
-            padding: 13px 22px;
-            border-radius: 9px;
-            font-size: 0.94rem;
-            font-weight: 700;
-            cursor: pointer;
-            border: 1px solid transparent;
-            transition: all 0.16s ease;
-        }
-        .btn-primary { background: var(--accent); color: #fff; box-shadow: 0 6px 18px rgba(37, 99, 235, 0.24); }
-        .btn-primary:hover { background: var(--accent-dark); transform: translateY(-1px); }
-        .btn-secondary { background: #fff; color: var(--navy); border-color: var(--border); }
-        .btn-secondary:hover { background: var(--bg-alt); border-color: #cbd5e1; }
-        .btn-dark { background: var(--navy); color: #fff; }
-        .btn-dark:hover { background: #1e293b; }
-
-        .platforms-strip {
-            margin-top: 28px;
-            padding-top: 20px;
-            border-top: 1px solid var(--border);
-            display: flex;
-            align-items: center;
-            gap: 18px;
-            flex-wrap: wrap;
-            font-size: 0.82rem;
-            font-weight: 600;
-            color: var(--subtle);
-        }
-        .plat-pill {
-            display: inline-flex;
-            align-items: center;
-            gap: 6px;
-            color: var(--muted);
-        }
-
-        /* Realistic TV App Mockup (IBO Style) */
-        .tv-stage { position: relative; padding: 12px 0; }
-        .tv-frame {
-            background: #0a0f1d;
-            border: 8px solid #1e293b;
-            border-radius: 16px;
-            box-shadow: 0 28px 60px rgba(15, 23, 42, 0.22);
-            overflow: hidden;
-            aspect-ratio: 16 / 10;
-            display: flex;
-            flex-direction: column;
-            color: #f8fafc;
-        }
-        .tv-topbar {
-            padding: 12px 18px;
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-            border-bottom: 1px solid rgba(255,255,255,0.08);
-            background: rgba(15, 23, 42, 0.9);
-            font-size: 0.74rem;
-        }
-        .tv-logo { font-weight: 800; letter-spacing: 0.03em; display: flex; align-items: center; gap: 6px; }
-        .tv-logo-badge { background: var(--accent); padding: 2px 6px; border-radius: 4px; font-size: 0.65rem; }
-        .tv-body {
-            flex: 1;
-            padding: 18px;
-            display: grid;
-            grid-template-columns: 1.2fr 0.8fr;
-            gap: 14px;
-            background: radial-gradient(circle at top right, rgba(37, 99, 235, 0.22), transparent 60%), #0b1120;
-        }
-        .tv-cards {
-            display: grid;
-            grid-template-columns: 1fr 1fr;
-            gap: 10px;
-        }
-        .tv-card {
-            background: rgba(30, 41, 59, 0.75);
-            border: 1px solid rgba(255,255,255,0.1);
-            border-radius: 10px;
-            padding: 14px;
-            display: flex;
-            flex-direction: column;
-            justify-content: space-between;
-        }
-        .tv-card.active {
-            background: linear-gradient(135deg, #2563eb, #1d4ed8);
-            border-color: rgba(255,255,255,0.28);
-        }
-        .tv-card strong { font-size: 0.88rem; display: block; }
-        .tv-card span { font-size: 0.68rem; color: rgba(255,255,255,0.72); }
-        .tv-cred-panel {
-            background: rgba(15, 23, 42, 0.85);
-            border: 1px solid rgba(255,255,255,0.12);
-            border-radius: 10px;
-            padding: 14px;
-            display: flex;
-            flex-direction: column;
-            justify-content: center;
-            gap: 10px;
-            font-size: 0.72rem;
-        }
-        .tv-cred-row {
-            background: rgba(2, 6, 23, 0.65);
-            padding: 7px 10px;
-            border-radius: 6px;
-            display: flex;
-            justify-content: space-between;
-            font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-        }
-        .tv-stand {
-            width: 120px;
-            height: 12px;
-            background: #1e293b;
-            margin: 0 auto;
-            border-radius: 0 0 8px 8px;
-        }
-        .tv-base {
-            width: 220px;
-            height: 6px;
-            background: #334155;
-            margin: 0 auto;
-            border-radius: 999px;
-        }
-
-        /* Section Headings */
-        .sec-head { text-align: center; max-width: 640px; margin: 0 auto 42px; }
-        .sec-head h2 {
-            font-size: clamp(1.6rem, 2.8vw, 2.2rem);
-            font-weight: 800;
-            letter-spacing: -0.025em;
-            color: var(--navy);
-            margin-bottom: 10px;
-        }
-        .sec-head p { color: var(--muted); font-size: 0.98rem; }
-
-        /* 3-Step Process */
-        .steps-grid {
-            display: grid;
-            grid-template-columns: repeat(3, 1fr);
-            gap: 24px;
-        }
-        .step-card {
-            background: #fff;
-            border: 1px solid var(--border);
-            border-radius: var(--radius);
-            padding: 26px;
-        }
-        .step-num {
-            display: inline-flex;
-            align-items: center;
-            justify-content: center;
-            width: 36px;
-            height: 36px;
-            border-radius: 9px;
-            background: var(--accent-soft);
-            color: var(--accent);
-            font-weight: 800;
-            font-size: 0.9rem;
-            margin-bottom: 14px;
-        }
-        .step-card h3 { font-size: 1.05rem; font-weight: 700; margin-bottom: 8px; color: var(--navy); }
-        .step-card p { font-size: 0.9rem; color: var(--muted); }
-
-        /* Features Grid */
-        .feat-grid {
-            display: grid;
-            grid-template-columns: repeat(3, 1fr);
-            gap: 22px;
-        }
-        .feat-card {
-            background: #fff;
-            border: 1px solid var(--border);
-            border-radius: var(--radius);
-            padding: 24px;
-            transition: border-color 0.15s ease, box-shadow 0.15s ease;
-        }
-        .feat-card:hover { border-color: #cbd5e1; box-shadow: 0 10px 26px rgba(15, 23, 42, 0.05); }
-        .feat-icon {
-            width: 40px;
-            height: 40px;
-            border-radius: 10px;
-            background: var(--bg-alt);
-            border: 1px solid var(--border);
-            display: inline-flex;
-            align-items: center;
-            justify-content: center;
-            color: var(--accent);
-            margin-bottom: 14px;
-        }
-        .feat-card h3 { font-size: 1rem; font-weight: 700; margin-bottom: 6px; color: var(--navy); }
-        .feat-card p { font-size: 0.88rem; color: var(--muted); }
-
-        /* Pricing Banner */
-        .pricing-split {
-            display: grid;
-            grid-template-columns: 1.1fr 0.9fr;
-            gap: 32px;
-            align-items: center;
-            background: var(--navy);
-            color: #fff;
-            border-radius: 16px;
-            padding: 40px;
-        }
-        .pricing-split h2 { font-size: 1.9rem; font-weight: 800; letter-spacing: -0.02em; margin-bottom: 10px; }
-        .pricing-split p { color: #cbd5e1; font-size: 0.96rem; margin-bottom: 20px; }
-        .price-card {
-            background: #fff;
-            color: var(--navy);
-            border-radius: 12px;
-            padding: 26px;
-        }
-        .price-amount { font-size: 2.3rem; font-weight: 800; letter-spacing: -0.03em; }
-        .price-amount span { font-size: 0.95rem; font-weight: 600; color: var(--subtle); }
-        .price-list { list-style: none; margin: 16px 0 20px; display: grid; gap: 9px; font-size: 0.88rem; color: var(--muted); }
-        .price-list li { display: flex; align-items: center; gap: 8px; }
-        .check { color: #10b981; font-weight: 800; }
-
-        /* Forms (Manage & Activate) */
-        .portal-card {
-            max-width: 780px;
-            margin: 48px auto;
-            background: #fff;
-            border: 1px solid var(--border);
-            border-radius: 14px;
-            padding: 34px;
-            box-shadow: 0 10px 30px rgba(15, 23, 42, 0.04);
-        }
-        .portal-card h2 { font-size: 1.65rem; font-weight: 800; letter-spacing: -0.02em; color: var(--navy); margin-bottom: 6px; }
-        .portal-sub { color: var(--muted); font-size: 0.94rem; margin-bottom: 24px; }
-        .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 16px; }
-        .field label { display: block; font-size: 0.82rem; font-weight: 700; margin-bottom: 6px; color: var(--navy); }
-        .field input, .field select, .field textarea {
-            width: 100%;
-            padding: 11px 13px;
-            border: 1px solid var(--border);
-            border-radius: 8px;
-            font-family: inherit;
-            font-size: 0.92rem;
-            color: var(--text);
-            background: #fff;
-        }
-        .field input:focus, .field select:focus, .field textarea:focus {
-            outline: none;
-            border-color: var(--accent);
-            box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.14);
-        }
-        .status-msg {
-            margin-top: 16px;
-            padding: 12px 15px;
-            border-radius: 8px;
-            font-size: 0.88rem;
-            font-weight: 500;
-            display: none;
-        }
-        .status-ok { background: #f0fdf4; border: 1px solid #bbf7d0; color: #166534; display: block; }
-        .status-err { background: #fef2f2; border: 1px solid #fecaca; color: #991b1b; display: block; }
-        .status-info { background: #f8fafc; border: 1px solid var(--border); color: var(--muted); display: block; }
-
-        .playlist-items { margin-top: 22px; display: grid; gap: 10px; }
-        .pl-item {
-            border: 1px solid var(--border);
-            border-radius: 9px;
-            padding: 13px 16px;
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-            gap: 12px;
-            background: var(--bg-alt);
-        }
-        .pl-item-meta strong { display: block; font-size: 0.95rem; color: var(--navy); }
-        .pl-item-meta span { font-size: 0.82rem; color: var(--muted); word-break: break-all; }
-
-        /* Accordion FAQ & Articles */
-        .faq-wrap { max-width: 820px; margin: 0 auto; display: grid; gap: 12px; }
-        .faq-item {
-            border: 1px solid var(--border);
-            border-radius: 10px;
-            background: #fff;
-            overflow: hidden;
-        }
-        .faq-q {
-            width: 100%;
-            text-align: left;
-            background: none;
-            border: none;
-            padding: 18px 20px;
-            font-family: inherit;
-            font-size: 0.98rem;
-            font-weight: 700;
-            color: var(--navy);
-            cursor: pointer;
-            display: flex;
-            justify-content: space-between;
-            align-items: center;
-        }
-        .faq-a {
-            display: none;
-            padding: 0 20px 18px;
-            font-size: 0.9rem;
-            color: var(--muted);
-        }
-        .faq-item.open .faq-a { display: block; }
-
-        .article-grid { max-width: 920px; margin: 48px auto; display: grid; gap: 18px; padding: 0 24px; }
-        .article-card {
-            border: 1px solid var(--border);
-            border-radius: var(--radius);
-            padding: 24px;
-            background: #fff;
-        }
-        .article-meta { font-size: 0.78rem; font-weight: 600; color: var(--accent); margin-bottom: 6px; }
-        .article-card h3 { font-size: 1.15rem; font-weight: 700; color: var(--navy); margin-bottom: 8px; }
-        .article-card p { font-size: 0.92rem; color: var(--muted); }
-
-        /* Astra Multi-Column Footer */
-        .site-footer {
-            background: var(--navy);
-            color: #94a3b8;
-            padding: 52px 24px 28px;
-            margin-top: 56px;
-        }
-        .footer-grid {
-            max-width: 1220px;
-            margin: 0 auto;
-            display: grid;
-            grid-template-columns: 1.5fr 1fr 1fr 1fr;
-            gap: 32px;
-            padding-bottom: 32px;
-            border-bottom: 1px solid rgba(255,255,255,0.1);
-        }
-        .footer-col h4 { color: #fff; font-size: 0.92rem; font-weight: 700; margin-bottom: 12px; }
-        .footer-links { list-style: none; display: grid; gap: 8px; font-size: 0.86rem; }
-        .footer-links a, .footer-links button {
-            color: #94a3b8;
-            background: none;
-            border: none;
-            font: inherit;
-            cursor: pointer;
-            text-align: left;
-            padding: 0;
-        }
-        .footer-links a:hover, .footer-links button:hover { color: #fff; }
-        .footer-bottom {
-            max-width: 1220px;
-            margin: 20px auto 0;
-            display: flex;
-            justify-content: space-between;
-            flex-wrap: wrap;
-            gap: 12px;
-            font-size: 0.8rem;
-            color: #64748b;
-        }
-
-        @media (max-width: 960px) {
-            .hero-grid, .pricing-split { grid-template-columns: 1fr; }
-            .steps-grid, .feat-grid { grid-template-columns: 1fr 1fr; }
-            .footer-grid { grid-template-columns: 1fr 1fr; }
-            .nav-cta { display: none; }
-        }
-        @media (max-width: 760px) {
-            .steps-grid, .feat-grid, .form-grid, .footer-grid, .tv-body { grid-template-columns: 1fr; }
-            .tv-frame { aspect-ratio: auto; }
-            .menu-toggle { display: inline-block; }
-            .nav-links {
-                display: none;
-                position: absolute;
-                top: 100%;
-                left: 0;
-                right: 0;
-                background: #fff;
-                border-bottom: 1px solid var(--border);
-                padding: 16px 24px;
-                flex-direction: column;
-                align-items: flex-start;
-                gap: 10px;
-            }
-            .nav-links.open { display: flex; }
-        }
-    </style>
+    <link rel="stylesheet" href="portal.css">
 </head>
 <body>
     <header class="site-header">
         <div class="nav-inner">
-            <a href="#home" class="brand" onclick="showTab('home', event)">
+            <a href="portal.html" class="brand">
                 <img src="assets/wavepro-icon-transparent.png" alt="WavePro">
                 <span>WavePro Player</span>
                 <span class="brand-tag">PRO</span>
             </a>
 
-            <button type="button" class="menu-toggle" onclick="toggleMobileNav()">Menu</button>
+            <button type="button" class="menu-toggle" onclick="document.getElementById('navLinks').classList.toggle('open')">Menu</button>
 
             <nav class="nav-links" id="navLinks">
-                <button type="button" class="nav-link active" data-tab="home" onclick="showTab('home', event)">Home</button>
-                <button type="button" class="nav-link" data-tab="manage" onclick="showTab('manage', event)">Manage Playlists</button>
-                <button type="button" class="nav-link" data-tab="activate" onclick="showTab('activate', event)">Activate</button>
-                <button type="button" class="nav-link" data-tab="news" onclick="showTab('news', event)">News</button>
-                <button type="button" class="nav-link" data-tab="faq" onclick="showTab('faq', event)">FAQ</button>
-                <button type="button" class="nav-link" data-tab="blogs" onclick="showTab('blogs', event)">Blogs</button>
-                <button type="button" class="nav-link" data-tab="reseller" onclick="showTab('reseller', event)">Become Reseller</button>
-                <button type="button" class="nav-link" data-tab="contact" onclick="showTab('contact', event)">Contact</button>
+                <a href="portal.html" class="nav-link active">Home</a>
+                <a href="manage-playlists.html" class="nav-link">Manage Playlists</a>
+                <a href="activate.html" class="nav-link">Activate</a>
+                <a href="news.html" class="nav-link">News</a>
+                <a href="faq.html" class="nav-link">FAQ</a>
+                <a href="blogs.html" class="nav-link">Blogs</a>
+                <a href="become-reseller.html" class="nav-link">Become Reseller</a>
+                <a href="contact.html" class="nav-link">Contact</a>
             </nav>
 
             <a href="download.html" class="nav-cta">Download App</a>
         </div>
     </header>
 
-    <!-- HOME -->
-    <section id="tab-home" class="page-section active">
+    <main>
         <div class="hero-band">
             <div class="wrap hero-grid">
                 <div class="hero">
-                    <div class="eyebrow"><span class="eyebrow-dot"></span> 4K / UHD Media Player • 7-Day Free Trial</div>
+                    <div class="eyebrow"><span class="eyebrow-dot"></span> 4K / UHD Media Player &bull; 7-Day Free Trial</div>
                     <h1>Fast, clean media player for <span>Smart TV</span> &amp; Mobile.</h1>
-                    <p class="hero-lead">Install WavePro on Android TV, Fire Stick, Android phone, or Windows PC. Sync your playlists remotely using your Device MAC and Key — no buffering, no clutter.</p>
+                    <p class="hero-lead">Install WavePro on Android TV, Fire Stick, Android phone, or Windows PC. Sync your playlists remotely using your Device MAC and Key &mdash; no buffering, no clutter.</p>
                     <div class="btn-row">
-                        <button type="button" class="btn btn-primary" onclick="showTab('manage')">Manage Playlists</button>
-                        <button type="button" class="btn btn-secondary" onclick="showTab('activate')">Activate ($5 / 1 Year)</button>
+                        <a href="manage-playlists.html" class="btn btn-primary">Manage Playlists</a>
+                        <a href="activate.html" class="btn btn-secondary">Activate ($5 / 1 Year)</a>
                         <a href="download.html" class="btn btn-dark">Download APK &amp; PC</a>
                     </div>
                     <div class="platforms-strip">
-                        <span class="plat-pill">Android TV</span>
-                        <span>&bull;</span>
-                        <span class="plat-pill">Fire TV Stick</span>
-                        <span>&bull;</span>
-                        <span class="plat-pill">Android Mobile</span>
-                        <span>&bull;</span>
-                        <span class="plat-pill">Windows PC</span>
-                        <span>&bull;</span>
-                        <span class="plat-pill">Web / iOS</span>
+                        <span>Android TV</span><span>&bull;</span>
+                        <span>Fire TV Stick</span><span>&bull;</span>
+                        <span>Android Mobile</span><span>&bull;</span>
+                        <span>Windows PC</span><span>&bull;</span>
+                        <span>Web / iOS</span>
                     </div>
                 </div>
 
                 <div class="tv-stage">
                     <div class="tv-frame">
                         <div class="tv-topbar">
-                            <div class="tv-logo">
-                                <span>WAVEPRO</span>
-                                <span class="tv-logo-badge">PRO</span>
-                            </div>
+                            <div class="tv-logo"><span>WAVEPRO</span><span class="tv-logo-badge">PRO</span></div>
                             <span style="color: #94a3b8;">7-Day Free Trial Active</span>
                         </div>
                         <div class="tv-body">
                             <div class="tv-cards">
-                                <div class="tv-card active">
-                                    <strong>Live TV</strong>
-                                    <span>4K / FHD Channels</span>
-                                </div>
-                                <div class="tv-card">
-                                    <strong>Movies</strong>
-                                    <span>VOD Library</span>
-                                </div>
-                                <div class="tv-card">
-                                    <strong>Series</strong>
-                                    <span>Full Seasons</span>
-                                </div>
-                                <div class="tv-card">
-                                    <strong>Settings</strong>
-                                    <span>WiFi &amp; Buffer Mode</span>
-                                </div>
+                                <div class="tv-card active"><strong>Live TV</strong><span>4K / FHD Channels</span></div>
+                                <div class="tv-card"><strong>Movies</strong><span>VOD Library</span></div>
+                                <div class="tv-card"><strong>Series</strong><span>Full Seasons</span></div>
+                                <div class="tv-card"><strong>Settings</strong><span>WiFi &amp; Buffer Mode</span></div>
                             </div>
                             <div class="tv-cred-panel">
-                                <div style="color: #cbd5e1; font-weight: 700;">Device Activation</div>
-                                <div class="tv-cred-row">
-                                    <span style="color: #94a3b8;">MAC</span>
-                                    <span style="color: #38bdf8;">44:7d:e0:8d:85:4e</span>
-                                </div>
-                                <div class="tv-cred-row">
-                                    <span style="color: #94a3b8;">Key</span>
-                                    <span style="color: #facc15;">877363</span>
-                                </div>
+                                <div style="color: #cbd5e1; font-weight: 600;">Device Activation</div>
+                                <div class="tv-cred-row"><span style="color: #94a3b8;">MAC</span><span style="color: #38bdf8;">44:7d:e0:8d:85:4e</span></div>
+                                <div class="tv-cred-row"><span style="color: #94a3b8;">Key</span><span style="color: #facc15;">877363</span></div>
                                 <div style="color: #94a3b8; font-size: 0.66rem;">Use MAC &amp; Key in Manage Playlists</div>
                             </div>
                         </div>
@@ -661,12 +84,11 @@
             </div>
         </div>
 
-        <!-- 3-Step Setup -->
         <div class="band">
             <div class="wrap">
                 <div class="sec-head">
                     <h2>Get started in 3 simple steps</h2>
-                    <p>Built just like classic Smart TV players: install the app, link your playlist with MAC &amp; Key, and start watching.</p>
+                    <p>Built like classic Smart TV players: install the app, link your playlist with MAC &amp; Key, and start watching.</p>
                 </div>
                 <div class="steps-grid">
                     <div class="step-card">
@@ -677,7 +99,7 @@
                     <div class="step-card">
                         <div class="step-num">02</div>
                         <h3>Verify MAC &amp; Key</h3>
-                        <p>Open the app to view your unique MAC Address and Device Key, then enter them in Manage Playlists above.</p>
+                        <p>Open the app to view your unique MAC Address and Device Key, then enter them in <a href="manage-playlists.html" style="color: var(--accent); text-decoration: underline;">Manage Playlists</a>.</p>
                     </div>
                     <div class="step-card">
                         <div class="step-num">03</div>
@@ -688,7 +110,6 @@
             </div>
         </div>
 
-        <!-- Features -->
         <div class="band band-alt">
             <div class="wrap">
                 <div class="sec-head">
@@ -697,52 +118,24 @@
                 </div>
                 <div class="feat-grid">
                     <div class="feat-card">
-                        <div class="feat-icon">
-                            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="7" width="20" height="15" rx="2"/><polyline points="17 2 12 7 7 2"/></svg>
-                        </div>
+                        <div class="feat-icon"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="7" width="20" height="15" rx="2"/><polyline points="17 2 12 7 7 2"/></svg></div>
                         <h3>Direct Device Connection</h3>
-                        <p>Android TV, Android phones, and Windows connect straight from your home WiFi/4G IP — zero shared proxy bottlenecks.</p>
+                        <p>Android TV, Android phones, and Windows connect straight from your home WiFi/4G IP &mdash; zero shared proxy bottlenecks.</p>
                     </div>
                     <div class="feat-card">
-                        <div class="feat-icon">
-                            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="5 3 19 12 5 21 5 3"/></svg>
-                        </div>
+                        <div class="feat-icon"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="5 3 19 12 5 21 5 3"/></svg></div>
                         <h3>Xtream, M3U &amp; Local Files</h3>
                         <p>Supports Xtream Codes API, M3U / M3U Plus links, and direct .m3u file uploads with automatic group detection.</p>
                     </div>
                     <div class="feat-card">
-                        <div class="feat-icon">
-                            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12.55a11 11 0 0 1 14.08 0"/><path d="M1.42 9a16 16 0 0 1 21.16 0"/><path d="M8.53 16.11a6 6 0 0 1 6.95 0"/><line x1="12" y1="20" x2="12.01" y2="20"/></svg>
-                        </div>
+                        <div class="feat-icon"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12.55a11 11 0 0 1 14.08 0"/><path d="M1.42 9a16 16 0 0 1 21.16 0"/><path d="M8.53 16.11a6 6 0 0 1 6.95 0"/><line x1="12" y1="20" x2="12.01" y2="20"/></svg></div>
                         <h3>Weak WiFi Eco Mode</h3>
                         <p>Built-in IndexedDB channel caching and deep HLS buffering keep streams stable even on slower 3G/4G or weak WiFi.</p>
-                    </div>
-                    <div class="feat-card">
-                        <div class="feat-icon">
-                            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
-                        </div>
-                        <h3>10 Languages Included</h3>
-                        <p>Full interface translation across English, French, Arabic, Spanish, German, Italian, Dutch, Portuguese, Russian, and Turkish.</p>
-                    </div>
-                    <div class="feat-card">
-                        <div class="feat-icon">
-                            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
-                        </div>
-                        <h3>MAC &amp; Key Device Lock</h3>
-                        <p>Each device generates a hardware-style MAC and 6-digit key, locking cleanly after the 7-day trial until activated.</p>
-                    </div>
-                    <div class="feat-card">
-                        <div class="feat-icon">
-                            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
-                        </div>
-                        <h3>Reseller Ready</h3>
-                        <p>Generate device-bound 1-Year activation keys or manage client playlists remotely via the Reseller Console.</p>
                     </div>
                 </div>
             </div>
         </div>
 
-        <!-- Pricing Split -->
         <div class="band">
             <div class="wrap">
                 <div class="pricing-split">
@@ -750,8 +143,8 @@
                         <h2>Simple, transparent device activation.</h2>
                         <p>Try every feature free for 7 days on your TV, phone, or computer. When you're ready to keep using WavePro, activate your MAC address for one full year.</p>
                         <div class="btn-row">
-                            <button type="button" class="btn btn-primary" onclick="showTab('activate')">Activate Now</button>
-                            <button type="button" class="btn btn-secondary" onclick="showTab('reseller')">Reseller Program</button>
+                            <a href="activate.html" class="btn btn-primary">Activate Now</a>
+                            <a href="become-reseller.html" class="btn btn-secondary">Reseller Program</a>
                         </div>
                     </div>
                     <div class="price-card">
@@ -763,225 +156,12 @@
                             <li><span class="check">&#10003;</span> Unlimited playlists via portal</li>
                             <li><span class="check">&#10003;</span> Android TV, Android &amp; Windows</li>
                         </ul>
-                        <button type="button" class="btn btn-dark" style="width: 100%;" onclick="showTab('activate')">Check Device &amp; Activate</button>
+                        <a href="activate.html" class="btn btn-dark" style="width: 100%;">Check Device &amp; Activate</a>
                     </div>
                 </div>
             </div>
         </div>
-    </section>
-
-    <!-- MANAGE PLAYLISTS -->
-    <section id="tab-manage" class="page-section">
-        <div class="wrap">
-            <div class="portal-card">
-                <h2>Manage Playlists</h2>
-                <p class="portal-sub">Enter the MAC Address and Device Key displayed inside your WavePro app. Only registered WavePro devices can add or update playlists.</p>
-
-                <form onsubmit="verifyManageDevice(event)">
-                    <div class="form-grid">
-                        <div class="field">
-                            <label for="mgMac">MAC Address</label>
-                            <input type="text" id="mgMac" placeholder="44:7d:e0:12:34:56" required>
-                        </div>
-                        <div class="field">
-                            <label for="mgKey">Device Key</label>
-                            <input type="text" id="mgKey" placeholder="123456" required>
-                        </div>
-                    </div>
-                    <button type="submit" class="btn btn-primary">Verify Device</button>
-                </form>
-
-                <div id="mgStatus" class="status-msg"></div>
-
-                <div id="mgWorkspace" style="display: none; margin-top: 26px; padding-top: 22px; border-top: 1px solid var(--border);">
-                    <h3 style="font-size: 1.05rem; margin-bottom: 14px; color: var(--navy);">Add Playlist to Device</h3>
-                    <form onsubmit="addPortalPlaylist(event)">
-                        <div class="form-grid">
-                            <div class="field">
-                                <label for="plName">Playlist Name</label>
-                                <input type="text" id="plName" placeholder="My Server" required>
-                            </div>
-                            <div class="field">
-                                <label for="plType">Type</label>
-                                <select id="plType" onchange="togglePortalPlFields()">
-                                    <option value="xtream">Xtream Codes API</option>
-                                    <option value="m3u">M3U URL</option>
-                                </select>
-                            </div>
-                        </div>
-                        <div id="plXtreamFields" class="form-grid">
-                            <div class="field">
-                                <label for="plHost">Host URL</label>
-                                <input type="text" id="plHost" placeholder="http://domain.com:8080">
-                            </div>
-                            <div class="field">
-                                <label for="plUser">Username</label>
-                                <input type="text" id="plUser" placeholder="Username">
-                            </div>
-                            <div class="field">
-                                <label for="plPass">Password</label>
-                                <input type="text" id="plPass" placeholder="Password">
-                            </div>
-                        </div>
-                        <div id="plM3uField" class="field" style="display: none; margin-bottom: 16px;">
-                            <label for="plUrl">M3U Playlist URL</label>
-                            <input type="url" id="plUrl" placeholder="http://domain.com:8080/get.php?...">
-                        </div>
-                        <button type="submit" class="btn btn-dark">Save Playlist to Device</button>
-                    </form>
-
-                    <div id="mgPlaylistList" class="playlist-items"></div>
-                </div>
-            </div>
-        </div>
-    </section>
-
-    <!-- ACTIVATE -->
-    <section id="tab-activate" class="page-section">
-        <div class="wrap">
-            <div class="portal-card">
-                <h2>Activate Device ($5 / 1 Year)</h2>
-                <p class="portal-sub">Verify your WavePro device MAC Address &amp; Device Key to view remaining trial days or unlock a 1-year subscription.</p>
-
-                <form onsubmit="checkActivationStatus(event)">
-                    <div class="form-grid">
-                        <div class="field">
-                            <label for="actMac">MAC Address</label>
-                            <input type="text" id="actMac" placeholder="44:7d:e0:12:34:56" required>
-                        </div>
-                        <div class="field">
-                            <label for="actKey">Device Key</label>
-                            <input type="text" id="actKey" placeholder="123456" required>
-                        </div>
-                    </div>
-                    <button type="submit" class="btn btn-primary">Check Device</button>
-                </form>
-
-                <div id="actStatus" class="status-msg"></div>
-
-                <div id="actActions" style="display: none; margin-top: 22px; padding-top: 20px; border-top: 1px solid var(--border);">
-                    <p style="font-size: 0.92rem; color: var(--muted); margin-bottom: 14px;">
-                        Device verified. Activation fee: <strong>$5.00 USD / 1 Year (365 days)</strong>. Contact support or your reseller to receive your activation key.
-                    </p>
-                    <button type="button" class="btn btn-dark" onclick="showTab('contact')">Request Activation ($5 / 1Y)</button>
-                </div>
-            </div>
-        </div>
-    </section>
-
-    <!-- NEWS -->
-    <section id="tab-news" class="page-section">
-        <div class="article-grid">
-            <h2 style="font-size: 1.7rem; color: var(--navy);">News &amp; Updates</h2>
-            <div class="article-card">
-                <div class="article-meta">DECEMBER 2026 &bull; RELEASE</div>
-                <h3>WavePro v2.13 — Strict Trial Lock &amp; Portal Sync</h3>
-                <p>Added mandatory playlist setup on first launch, strict 7-day trial expiration, device-bound 1-year activation codes ($5/year), and the official Manage Playlists portal.</p>
-            </div>
-            <div class="article-card">
-                <div class="article-meta">DECEMBER 2026 &bull; PERFORMANCE</div>
-                <h3>Batched Channel Rendering &amp; Offline Caching</h3>
-                <p>Categories and large channel groups now cache locally in IndexedDB and render smoothly without freezing Smart TV boxes or mobile browsers.</p>
-            </div>
-        </div>
-    </section>
-
-    <!-- FAQ -->
-    <section id="tab-faq" class="page-section">
-        <div class="wrap" style="padding-top: 48px; padding-bottom: 48px;">
-            <div class="sec-head">
-                <h2>Frequently Asked Questions</h2>
-                <p>Common questions about installation, playlists, and device activation.</p>
-            </div>
-            <div class="faq-wrap">
-                <div class="faq-item open">
-                    <button type="button" class="faq-q" onclick="this.parentElement.classList.toggle('open')">
-                        Does WavePro include any channels or playlists? <span>+</span>
-                    </button>
-                    <div class="faq-a">No. WavePro is strictly a media player application. You must add your own M3U or Xtream playlist provided by your service.</div>
-                </div>
-                <div class="faq-item">
-                    <button type="button" class="faq-q" onclick="this.parentElement.classList.toggle('open')">
-                        How long is the free trial and how much does activation cost? <span>+</span>
-                    </button>
-                    <div class="faq-a">Every newly installed device receives a 7-day free trial. After 7 days, a 1-year activation costs $5 per device.</div>
-                </div>
-                <div class="faq-item">
-                    <button type="button" class="faq-q" onclick="this.parentElement.classList.toggle('open')">
-                        Where do I find my MAC Address and Device Key? <span>+</span>
-                    </button>
-                    <div class="faq-a">Open WavePro on your TV, phone, or Windows PC. Your MAC Address and 6-digit Device Key appear immediately on the activation screen and inside Account settings.</div>
-                </div>
-                <div class="faq-item">
-                    <button type="button" class="faq-q" onclick="this.parentElement.classList.toggle('open')">
-                        How do I install WavePro on Android TV using Downloader? <span>+</span>
-                    </button>
-                    <div class="faq-a">Open Downloader on your Android TV or Fire Stick, enter your short code (or the direct APK URL from our Download page), and click Install.</div>
-                </div>
-            </div>
-        </div>
-    </section>
-
-    <!-- BLOGS -->
-    <section id="tab-blogs" class="page-section">
-        <div class="article-grid">
-            <h2 style="font-size: 1.7rem; color: var(--navy);">Guides &amp; Blogs</h2>
-            <div class="article-card">
-                <div class="article-meta">GUIDE &bull; SMART TV</div>
-                <h3>Installing WavePro on Android TV &amp; Fire TV Stick</h3>
-                <p>Visit our Downloads page to copy the direct APK link, shorten it once with go.aftvnews.com for a 6-digit Downloader code, and share that code with customers.</p>
-            </div>
-            <div class="article-card">
-                <div class="article-meta">GUIDE &bull; STREAMING</div>
-                <h3>Getting Smooth Playback on Weak WiFi</h3>
-                <p>Open Settings inside WavePro and select Eco (Weak WiFi Max) mode to enable deeper HLS buffering and automatic reconnection.</p>
-            </div>
-        </div>
-    </section>
-
-    <!-- BECOME RESELLER -->
-    <section id="tab-reseller" class="page-section">
-        <div class="wrap">
-            <div class="portal-card">
-                <h2>Become a WavePro Reseller</h2>
-                <p class="portal-sub">Activate customer devices ($5 / 1 Year) and manage playlists remotely from your reseller dashboard.</p>
-                <ul class="price-list" style="margin-bottom: 24px;">
-                    <li><span class="check">&#10003;</span> Instant 1-Year activation keys bound to customer MAC + Key</li>
-                    <li><span class="check">&#10003;</span> Works across Android TV, Fire Stick, Android mobile, and Windows PC</li>
-                    <li><span class="check">&#10003;</span> Manage device lists from <a href="admin.html" style="color: var(--accent); text-decoration: underline; font-weight: 700;">Reseller Console</a></li>
-                </ul>
-                <button type="button" class="btn btn-primary" onclick="showTab('contact')">Apply as Reseller</button>
-            </div>
-        </div>
-    </section>
-
-    <!-- CONTACT -->
-    <section id="tab-contact" class="page-section">
-        <div class="wrap">
-            <div class="portal-card">
-                <h2>Contact &amp; Support</h2>
-                <p class="portal-sub">Need a 1-year activation ($5), reseller account, or technical help? Send your MAC Address and Device Key below.</p>
-                <form onsubmit="submitContactForm(event)">
-                    <div class="form-grid">
-                        <div class="field">
-                            <label for="ctName">Your Name</label>
-                            <input type="text" id="ctName" required>
-                        </div>
-                        <div class="field">
-                            <label for="ctMac">Device MAC (Optional)</label>
-                            <input type="text" id="ctMac" placeholder="44:7d:e0:...">
-                        </div>
-                    </div>
-                    <div class="field" style="margin-bottom: 16px;">
-                        <label for="ctMsg">Message</label>
-                        <textarea id="ctMsg" rows="4" required placeholder="Include your MAC Address &amp; Device Key..."></textarea>
-                    </div>
-                    <button type="submit" class="btn btn-primary">Send Message</button>
-                </form>
-                <div id="ctStatus" class="status-msg"></div>
-            </div>
-        </div>
-    </section>
+    </main>
 
     <footer class="site-footer">
         <div class="footer-grid">
@@ -992,19 +172,19 @@
             <div class="footer-col">
                 <h4>Portal</h4>
                 <ul class="footer-links">
-                    <li><button onclick="showTab('home')">Home</button></li>
-                    <li><button onclick="showTab('manage')">Manage Playlists</button></li>
-                    <li><button onclick="showTab('activate')">Activate ($5/Year)</button></li>
-                    <li><button onclick="showTab('reseller')">Become Reseller</button></li>
+                    <li><a href="portal.html">Home</a></li>
+                    <li><a href="manage-playlists.html">Manage Playlists</a></li>
+                    <li><a href="activate.html">Activate ($5/Year)</a></li>
+                    <li><a href="become-reseller.html">Become Reseller</a></li>
                 </ul>
             </div>
             <div class="footer-col">
                 <h4>Resources</h4>
                 <ul class="footer-links">
-                    <li><button onclick="showTab('news')">News</button></li>
-                    <li><button onclick="showTab('faq')">FAQ</button></li>
-                    <li><button onclick="showTab('blogs')">Blogs</button></li>
-                    <li><button onclick="showTab('contact')">Contact</button></li>
+                    <li><a href="news.html">News</a></li>
+                    <li><a href="faq.html">FAQ</a></li>
+                    <li><a href="blogs.html">Blogs</a></li>
+                    <li><a href="contact.html">Contact</a></li>
                 </ul>
             </div>
             <div class="footer-col">
@@ -1023,167 +203,6 @@
     </footer>
 
     <script src="cloud-sync.js"></script>
-    <script>
-        let verifiedDevice = null;
 
-        function toggleMobileNav() {
-            document.getElementById('navLinks').classList.toggle('open');
-        }
-
-        function showTab(tabId, ev) {
-            if (ev) ev.preventDefault();
-            document.querySelectorAll('.page-section').forEach(s => s.classList.remove('active'));
-            document.querySelectorAll('.nav-link').forEach(l => l.classList.remove('active'));
-            const sec = document.getElementById('tab-' + tabId);
-            if (sec) sec.classList.add('active');
-            const btn = document.querySelector(`.nav-link[data-tab="${tabId}"]`);
-            if (btn) btn.classList.add('active');
-            document.getElementById('navLinks').classList.remove('open');
-            window.scrollTo({ top: 0, behavior: 'smooth' });
-        }
-
-        function togglePortalPlFields() {
-            const t = document.getElementById('plType').value;
-            document.getElementById('plXtreamFields').style.display = t === 'xtream' ? 'grid' : 'none';
-            document.getElementById('plM3uField').style.display = t === 'm3u' ? 'block' : 'none';
-        }
-
-        function setBoxStatus(elId, cls, text) {
-            const el = document.getElementById(elId);
-            el.className = 'status-msg ' + cls;
-            el.innerText = text;
-        }
-
-        async function lookupDevice(mac, key) {
-            const normMac = mac.trim().toUpperCase();
-            const normKey = key.trim();
-            if (window.WaveProCloud && window.WaveProCloud.isConfigured()) {
-                return await window.WaveProCloud.fetchDevice(normMac, normKey);
-            }
-            try {
-                const list = JSON.parse(localStorage.getItem('wavepro_managed_devices_v1') || '[]');
-                return list.find(d => d.mac && d.mac.toUpperCase() === normMac && String(d.key) === normKey) || null;
-            } catch (e) {
-                return null;
-            }
-        }
-
-        async function verifyManageDevice(e) {
-            e.preventDefault();
-            const mac = document.getElementById('mgMac').value.trim();
-            const key = document.getElementById('mgKey').value.trim();
-            setBoxStatus('mgStatus', 'status-info', 'Checking device registration...');
-
-            if (!window.WaveProCloud || !window.WaveProCloud.isConfigured()) {
-                const localMatch = await lookupDevice(mac, key);
-                if (!localMatch) {
-                    setBoxStatus('mgStatus', 'status-err', 'Cloud database is not linked yet (set Supabase keys in cloud-sync.js) and this MAC/Key was not found in this browser.');
-                    document.getElementById('mgWorkspace').style.display = 'none';
-                    return;
-                }
-                verifiedDevice = localMatch;
-                setBoxStatus('mgStatus', 'status-ok', `Verified locally: ${localMatch.mac} (${localMatch.status.toUpperCase()})`);
-                document.getElementById('mgWorkspace').style.display = 'block';
-                renderPortalPlaylists(localMatch.playlists || []);
-                return;
-            }
-
-            const dev = await lookupDevice(mac, key);
-            if (!dev) {
-                verifiedDevice = null;
-                document.getElementById('mgWorkspace').style.display = 'none';
-                setBoxStatus('mgStatus', 'status-err', 'MAC Address or Device Key does not match any registered WavePro app.');
-                return;
-            }
-            verifiedDevice = dev;
-            setBoxStatus('mgStatus', 'status-ok', `Verified WavePro device: ${dev.mac} (${String(dev.status || 'trial').toUpperCase()})`);
-            document.getElementById('mgWorkspace').style.display = 'block';
-            renderPortalPlaylists(dev.playlists || []);
-        }
-
-        function renderPortalPlaylists(list) {
-            const box = document.getElementById('mgPlaylistList');
-            box.innerHTML = '';
-            if (!list || list.length === 0) {
-                box.innerHTML = '<div style="font-size:0.86rem; color:#64748b;">No playlists saved on this device yet.</div>';
-                return;
-            }
-            list.forEach((p, idx) => {
-                const row = document.createElement('div');
-                row.className = 'pl-item';
-                row.innerHTML = `
-                    <div class="pl-item-meta">
-                        <strong>${p.name || 'Playlist'}</strong>
-                        <span>${p.type === 'm3u' ? (p.url || '') : ((p.host || '') + ' (' + (p.user || '') + ')')}</span>
-                    </div>
-                    <button type="button" class="btn btn-secondary" style="padding:7px 12px; font-size:0.8rem;" onclick="removePortalPlaylist(${idx})">Remove</button>
-                `;
-                box.appendChild(row);
-            });
-        }
-
-        async function addPortalPlaylist(e) {
-            e.preventDefault();
-            if (!verifiedDevice) return;
-            const name = document.getElementById('plName').value.trim();
-            const type = document.getElementById('plType').value;
-            const item = { id: 'srv_' + Date.now(), name, type, isActive: true };
-            if (type === 'xtream') {
-                item.host = document.getElementById('plHost').value.trim();
-                item.user = document.getElementById('plUser').value.trim();
-                item.pass = document.getElementById('plPass').value.trim();
-            } else {
-                item.url = document.getElementById('plUrl').value.trim();
-            }
-            const nextList = (verifiedDevice.playlists || []).concat([item]);
-            if (window.WaveProCloud && window.WaveProCloud.isConfigured()) {
-                const res = await window.WaveProCloud.updateDevicePlaylists(verifiedDevice.mac, verifiedDevice.key || verifiedDevice.device_key, nextList);
-                if (!res.ok) {
-                    setBoxStatus('mgStatus', 'status-err', 'Could not save playlist: ' + res.reason);
-                    return;
-                }
-                verifiedDevice = res.device;
-            } else {
-                verifiedDevice.playlists = nextList;
-            }
-            renderPortalPlaylists(verifiedDevice.playlists || []);
-            setBoxStatus('mgStatus', 'status-ok', 'Playlist saved. Click RELOAD inside the WavePro app to sync.');
-            e.target.reset();
-        }
-
-        async function removePortalPlaylist(idx) {
-            if (!verifiedDevice) return;
-            const nextList = (verifiedDevice.playlists || []).filter((_, i) => i !== idx);
-            if (window.WaveProCloud && window.WaveProCloud.isConfigured()) {
-                const res = await window.WaveProCloud.updateDevicePlaylists(verifiedDevice.mac, verifiedDevice.key || verifiedDevice.device_key, nextList);
-                if (res.ok) verifiedDevice = res.device;
-            } else {
-                verifiedDevice.playlists = nextList;
-            }
-            renderPortalPlaylists(verifiedDevice.playlists || []);
-        }
-
-        async function checkActivationStatus(e) {
-            e.preventDefault();
-            const mac = document.getElementById('actMac').value.trim();
-            const key = document.getElementById('actKey').value.trim();
-            setBoxStatus('actStatus', 'status-info', 'Checking device...');
-            const dev = await lookupDevice(mac, key);
-            if (!dev) {
-                document.getElementById('actActions').style.display = 'none';
-                setBoxStatus('actStatus', 'status-err', 'Device not found. Open WavePro app on the device first so its MAC & Key are registered.');
-                return;
-            }
-            const exp = dev.expire_date || dev.expireDate || '';
-            setBoxStatus('actStatus', 'status-ok', `Device ${dev.mac} — Status: ${String(dev.status || 'trial').toUpperCase()} (Expires: ${exp.split('T')[0]})`);
-            document.getElementById('actActions').style.display = 'block';
-        }
-
-        function submitContactForm(e) {
-            e.preventDefault();
-            setBoxStatus('ctStatus', 'status-ok', 'Request noted. Include your MAC & Device Key when messaging support for $5 / 1-Year activation.');
-            e.target.reset();
-        }
-    </script>
 </body>
 </html>
