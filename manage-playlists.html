@@ -192,7 +192,25 @@
             list.forEach((p, idx) => {
                 const row = document.createElement('div');
                 row.className = 'pl-item';
-                row.innerHTML = `<div class="pl-item-meta"><strong>${p.name || 'Playlist'}</strong><span>${p.type === 'm3u' ? (p.url || '') : ((p.host || '') + ' (' + (p.user || '') + ')')}</span></div><button type="button" class="btn btn-secondary" style="padding:7px 12px; font-size:0.8rem;" onclick="removePortalPlaylist(${idx})">Remove</button>`;
+                const meta = document.createElement('div');
+                meta.className = 'pl-item-meta';
+                const strong = document.createElement('strong');
+                strong.textContent = p.name || 'Playlist';
+                const span = document.createElement('span');
+                span.textContent = p.type === 'm3u' ? (p.url || '') : ((p.host || '') + ' (' + (p.user || '') + ')');
+                meta.appendChild(strong);
+                meta.appendChild(span);
+
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                btn.className = 'btn btn-secondary';
+                btn.style.padding = '7px 12px';
+                btn.style.fontSize = '0.8rem';
+                btn.textContent = 'Remove';
+                btn.onclick = () => removePortalPlaylist(idx);
+
+                row.appendChild(meta);
+                row.appendChild(btn);
                 box.appendChild(row);
             });
         }

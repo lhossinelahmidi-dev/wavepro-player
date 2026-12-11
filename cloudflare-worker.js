@@ -26,6 +26,25 @@ export default {
       });
     }
 
+    // SSRF protection: block private/internal/metadata targets
+    try {
+      const parsed = new URL(target);
+      if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+        return new Response('Forbidden protocol', { status: 403 });
+      }
+      const h = parsed.hostname.toLowerCase().replace(/^\[|\]$/g, '');
+      if (
+        h === 'localhost' || h.endsWith('.local') || h.endsWith('.internal') ||
+        h === '0.0.0.0' || h === '::1' || h.startsWith('fe80:') || h.startsWith('fc') || h.startsWith('fd') ||
+        /^127\./.test(h) || /^10\./.test(h) || /^192\.168\./.test(h) || /^169\.254\./.test(h) ||
+        /^172\.(1[6-9]|2\d|3[01])\./.test(h)
+      ) {
+        return new Response('Forbidden private target', { status: 403 });
+      }
+    } catch {
+      return new Response('Invalid URL', { status: 400 });
+    }
+
     const forwardHeaders = new Headers();
     forwardHeaders.set('User-Agent', 'IPTVSmartersPro/3.0.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko)');
     const range = request.headers.get('Range');

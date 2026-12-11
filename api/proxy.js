@@ -40,6 +40,25 @@ export default async function handler(request) {
     .replace(/^(http:\/\/[^\/:]+):80(\/|$)/i, '$1$2')
     .replace(/^(https:\/\/[^\/:]+):443(\/|$)/i, '$1$2');
 
+  // SSRF protection: only allow public http/https URLs (block localhost, LAN, cloud metadata)
+  try {
+    const parsedTarget = new URL(target);
+    if (parsedTarget.protocol !== 'http:' && parsedTarget.protocol !== 'https:') {
+      return new Response('Forbidden protocol', { status: 403 });
+    }
+    const h = parsedTarget.hostname.toLowerCase().replace(/^\[|\]$/g, '');
+    if (
+      h === 'localhost' || h.endsWith('.local') || h.endsWith('.internal') ||
+      h === '0.0.0.0' || h === '::1' || h.startsWith('fe80:') || h.startsWith('fc') || h.startsWith('fd') ||
+      /^127\./.test(h) || /^10\./.test(h) || /^192\.168\./.test(h) || /^169\.254\./.test(h) ||
+      /^172\.(1[6-9]|2\d|3[01])\./.test(h)
+    ) {
+      return new Response('Forbidden private target', { status: 403 });
+    }
+  } catch (e) {
+    return new Response('Invalid target URL', { status: 400 });
+  }
+
   const forwardHeaders = new Headers();
   forwardHeaders.set(
     'User-Agent',

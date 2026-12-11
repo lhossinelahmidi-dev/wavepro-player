@@ -2,6 +2,20 @@ const http = require('http');
 const https = require('https');
 const { URL } = require('url');
 
+function isPublicSafeUrl(parsed) {
+  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return false;
+  const h = parsed.hostname.toLowerCase().replace(/^\[|\]$/g, '');
+  if (
+    h === 'localhost' || h.endsWith('.local') || h.endsWith('.internal') ||
+    h === '0.0.0.0' || h === '::1' || h.startsWith('fe80:') || h.startsWith('fc') || h.startsWith('fd') ||
+    /^127\./.test(h) || /^10\./.test(h) || /^192\.168\./.test(h) || /^169\.254\./.test(h) ||
+    /^172\.(1[6-9]|2\d|3[01])\./.test(h)
+  ) {
+    return false;
+  }
+  return true;
+}
+
 function fetchWithRedirects(targetUrl, userAgent, rangeHeader, redirectsLeft = 5) {
   return new Promise((resolve, reject) => {
     let parsed;
@@ -9,6 +23,9 @@ function fetchWithRedirects(targetUrl, userAgent, rangeHeader, redirectsLeft = 5
       parsed = new URL(targetUrl);
     } catch (e) {
       return reject(new Error('Invalid target URL'));
+    }
+    if (!isPublicSafeUrl(parsed)) {
+      return reject(new Error('Forbidden private or non-HTTP target'));
     }
 
     const isHttps = parsed.protocol === 'https:';
