@@ -359,9 +359,6 @@ def launch_browser_app(port):
         browser_bin,
         f"--app={app_url}",
         f"--user-data-dir={profile_dir}",
-        "--test-type",
-        "--disable-web-security",
-        "--allow-file-access-from-files",
         "--autoplay-policy=no-user-gesture-required",
         "--window-size=1280,720",
         "--no-default-browser-check"
@@ -371,7 +368,9 @@ def launch_browser_app(port):
         proc = subprocess.Popen(cmd)
         proc.wait()
     except Exception as e:
-        print("Browser error:", e)
+        print("Browser error, falling back to default browser:", e)
+        import webbrowser
+        webbrowser.open(app_url)
 
 
 class ReusableTCPServer(socketserver.ThreadingTCPServer):
