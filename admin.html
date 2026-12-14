@@ -548,6 +548,65 @@
             </form>
         </div>
 
+        <!-- Panel 1B: Push Playlist Remotely to Any Client (MAC + Key) -->
+        <div class="admin-panel">
+            <div class="panel-header">
+                <div>
+                    <h2 class="panel-title">
+                        <span>Push Playlist to Client Device (Remote)</span>
+                    </h2>
+                    <p class="panel-desc">
+                        For clients who don't know how to add a playlist: enter their MAC + Device Key and push their Xtream or M3U playlist directly to their TV/Phone.
+                    </p>
+                </div>
+            </div>
+
+            <form id="formPushPlaylist" onsubmit="handlePushPlaylistToClient(event)">
+                <div class="form-grid">
+                    <div class="f-group">
+                        <label class="f-label">Client MAC Address *</label>
+                        <input type="text" id="pushMac" class="input-dark" required placeholder="44:7D:E0:29:31:75" style="font-family: var(--font-mono);">
+                    </div>
+                    <div class="f-group">
+                        <label class="f-label">Device Key *</label>
+                        <input type="text" id="pushKey" class="input-dark" required placeholder="398478" style="font-family: var(--font-mono);">
+                    </div>
+                    <div class="f-group">
+                        <label class="f-label">Playlist Name *</label>
+                        <input type="text" id="pushPlName" class="input-dark" required placeholder="e.g. Client Server">
+                    </div>
+                    <div class="f-group">
+                        <label class="f-label">Type</label>
+                        <select id="pushPlType" class="input-dark" onchange="toggleAdminPushType()">
+                            <option value="xtream">Xtream Codes API</option>
+                            <option value="m3u">M3U URL</option>
+                        </select>
+                    </div>
+                    <div class="f-group" id="pushXtreamHostGrp">
+                        <label class="f-label">Host URL</label>
+                        <input type="text" id="pushHost" class="input-dark" placeholder="http://domain.com:8080">
+                    </div>
+                    <div class="f-group" id="pushXtreamUserGrp">
+                        <label class="f-label">Username</label>
+                        <input type="text" id="pushUser" class="input-dark" placeholder="Username">
+                    </div>
+                    <div class="f-group" id="pushXtreamPassGrp">
+                        <label class="f-label">Password</label>
+                        <input type="text" id="pushPass" class="input-dark" placeholder="Password">
+                    </div>
+                    <div class="f-group" id="pushM3uGrp" style="display: none; grid-column: 1 / -1;">
+                        <label class="f-label">M3U Playlist URL</label>
+                        <input type="url" id="pushM3uUrl" class="input-dark" placeholder="http://domain.com:8080/get.php?...">
+                    </div>
+                    <div>
+                        <button type="submit" class="btn-action primary" style="height: 38px; width: 100%;">
+                            Send Playlist to Client
+                        </button>
+                    </div>
+                </div>
+            </form>
+        </div>
+
         <!-- Panel 2: Live Client Monitoring ("F CHNO KAYTFERREJ") -->
         <div class="admin-panel" style="padding: 0; overflow: hidden;">
             <div style="padding: 18px 22px; border-bottom: 1px solid var(--border-subtle); display: flex; justify-content: space-between; align-items: center;">
@@ -774,6 +833,73 @@
 
             // Notify client app window to immediately reload channels
             broadcastSync({ type: 'DEVICE_ACTIVATED', mac: mac, server: srv });
+
+            if (window.WaveProCloud && window.WaveProCloud.isConfigured()) {
+                const days = plan === '24m' ? 730 : (plan === '12m' ? 365 : (plan === '6m' ? 180 : (plan === '3m' ? 90 : (plan === '1m' ? 30 : 1))));
+                window.WaveProCloud.activateDeviceInCloud(mac, key, days, plan, activationCode).catch(() => {});
+                if (srv) {
+                    window.WaveProCloud.updateDevicePlaylists(mac, key, [srv]).catch(() => {});
+                }
+            }
+        }
+
+        function toggleAdminPushType() {
+            const t = document.getElementById('pushPlType').value;
+            const showX = t === 'xtream';
+            document.getElementById('pushXtreamHostGrp').style.display = showX ? '' : 'none';
+            document.getElementById('pushXtreamUserGrp').style.display = showX ? '' : 'none';
+            document.getElementById('pushXtreamPassGrp').style.display = showX ? '' : 'none';
+            document.getElementById('pushM3uGrp').style.display = showX ? 'none' : 'block';
+        }
+
+        async function handlePushPlaylistToClient(e) {
+            e.preventDefault();
+            const mac = document.getElementById('pushMac').value.trim().toUpperCase();
+            const key = document.getElementById('pushKey').value.trim();
+            const name = document.getElementById('pushPlName').value.trim();
+            const type = document.getElementById('pushPlType').value;
+
+            const pl = { id: 'srv_' + Date.now(), name, type, isActive: true };
+            if (type === 'xtream') {
+                pl.host = document.getElementById('pushHost').value.trim();
+                pl.user = document.getElementById('pushUser').value.trim();
+                pl.pass = document.getElementById('pushPass').value.trim();
+                if (!pl.host || !pl.user || !pl.pass) {
+                    showAlert('Please enter Host, Username, and Password.', false);
+                    return;
+                }
+            } else {
+                pl.url = document.getElementById('pushM3uUrl').value.trim();
+                if (!pl.url) {
+                    showAlert('Please enter M3U URL.', false);
+                    return;
+                }
+            }
+
+            if (window.WaveProCloud && window.WaveProCloud.isConfigured()) {
+                const dev = await window.WaveProCloud.fetchDevice(mac, key);
+                if (!dev) {
+                    showAlert(`Device ${mac} with Key ${key} not found in Cloud DB. Ask client to open the app once first.`, false);
+                    return;
+                }
+                const nextList = [pl].concat((dev.playlists || []).map(p => Object.assign({}, p, { isActive: false })));
+                const res = await window.WaveProCloud.updateDevicePlaylists(mac, key, nextList);
+                if (res.ok) {
+                    showAlert(`Playlist "${name}" sent to ${mac}! Client just clicks RELOAD / CONTINUE.`);
+                    e.target.reset();
+                    toggleAdminPushType();
+                } else {
+                    showAlert(`Cloud error: ${res.reason}`, false);
+                }
+            } else {
+                // Local browser fallback (same device) + clear notice
+                const cur = getSavedServers();
+                cur.forEach(s => s.isActive = false);
+                cur.unshift(pl);
+                localStorage.setItem('wavepro_saved_servers_v2', JSON.stringify(cur));
+                broadcastSync({ type: 'DEVICE_ACTIVATED', mac, server: pl });
+                showAlert(`Saved locally! To push remotely to clients on other devices, add your Supabase URL & Key in cloud-sync.js.`, true);
+            }
         }
 
         function extendSubscription(id, months) {
@@ -1011,5 +1137,6 @@
             renderDevicesTable();
         });
     </script>
+    <script src="cloud-sync.js"></script>
 </body>
 </html>

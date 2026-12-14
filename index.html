@@ -7697,7 +7697,8 @@
             }
         }
 
-        function continueToDashboard() {
+        async function continueToDashboard() {
+            await syncDeviceWithCloud();
             const trialInfo = getDeviceTrialInfo();
             if (trialInfo.isSuspended || trialInfo.isExpired) {
                 showWelcomeActivationScreen(true);
