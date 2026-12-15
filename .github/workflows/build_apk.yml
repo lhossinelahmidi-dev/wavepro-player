@@ -67,12 +67,20 @@ jobs:
           Copy-Item assets -Destination win_ui\assets -Recurse
           pyinstaller --onefile --noconsole --name WavePro_TV --icon windows\wavepro_app.ico --add-data "win_ui;ui" windows\server.py
           Compress-Archive -Path dist\WavePro_TV.exe -DestinationPath WavePro_Windows.zip -Force
+          pyinstaller --onefile --noconsole --name WavePro_Admin --icon windows\wavepro_app.ico windows\admin_launcher.py
+          Compress-Archive -Path dist\WavePro_Admin.exe -DestinationPath WavePro_Admin_Windows.zip -Force
 
       - name: Upload Windows ZIP Artifact
         uses: actions/upload-artifact@v4
         with:
           name: WavePro_Windows.zip
           path: WavePro_Windows.zip
+
+      - name: Upload Windows Admin ZIP Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: WavePro_Admin_Windows.zip
+          path: WavePro_Admin_Windows.zip
 
   publish_release:
     name: Publish Official GitHub Release
@@ -95,6 +103,12 @@ jobs:
           name: WavePro_Windows.zip
           path: release_files
 
+      - name: Download Windows Admin ZIP Artifact
+        uses: actions/download-artifact@v4
+        with:
+          name: WavePro_Admin_Windows.zip
+          path: release_files
+
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
@@ -104,11 +118,13 @@ jobs:
             ## 🚀 WavePro TV Official Downloads
 
             - **Android & Android TV (APK)**: [WavePro_TV_v1.0.apk](https://github.com/lhossinelahmidi-dev/wavepro-player/releases/download/v1.0.0/WavePro_TV_v1.0.apk)
-            - **Windows PC (Standalone .exe inside ZIP)**: [WavePro_Windows.zip](https://github.com/lhossinelahmidi-dev/wavepro-player/releases/download/v1.0.0/WavePro_Windows.zip)
+            - **Windows PC Client (Standalone .exe inside ZIP)**: [WavePro_Windows.zip](https://github.com/lhossinelahmidi-dev/wavepro-player/releases/download/v1.0.0/WavePro_Windows.zip)
+            - **Windows Admin App (Standalone .exe inside ZIP)**: [WavePro_Admin_Windows.zip](https://github.com/lhossinelahmidi-dev/wavepro-player/releases/download/v1.0.0/WavePro_Admin_Windows.zip)
             - **Downloader App (Firestick & Android TV)**: Paste the APK link into [go.aftvnews.com](https://go.aftvnews.com) for a short code.
             - **Web / Portal**: [WavePro Portal](https://wavepro-player.vercel.app/portal.html)
           files: |
             release_files/WavePro_TV_v1.0.apk
             release_files/WavePro_Windows.zip
+            release_files/WavePro_Admin_Windows.zip
           draft: false
           prerelease: false
