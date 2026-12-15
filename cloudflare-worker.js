@@ -1,48 +1,230 @@
 /**
- * WavePro TV — Free Cloudflare Worker IPTV Relay Proxy
- * Deploy for FREE on https://workers.cloudflare.com (100,000 requests/day free, no credit card required).
- * Allows iPhone Safari / Web PWA (HTTPS) to connect to ANY HTTP/HTTPS IPTV server & port without CORS or Mixed Content blocks.
+ * WavePro TV — Cloudflare Worker IPTV Relay Proxy + Secure KV Device/Playlist Backend
+ * Bindings required in Cloudflare Worker Settings:
+ *   1. KV Namespace Binding: Variable name = WAVEPRO_KV
+ *   2. Secret / Environment Variable: Name = ADMIN_KEY (your private admin password for admin.html)
  */
+
+const CORS_HEADERS = {
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Methods': 'GET, POST, PUT, PATCH, DELETE, HEAD, OPTIONS',
+  'Access-Control-Allow-Headers': '*',
+  'Access-Control-Max-Age': '86400',
+};
+
+function jsonResponse(obj, status = 200) {
+  return new Response(JSON.stringify(obj), {
+    status,
+    headers: {
+      ...CORS_HEADERS,
+      'Content-Type': 'application/json',
+      'Cache-Control': 'no-store',
+    },
+  });
+}
+
+function isSafePublicUrl(rawUrl) {
+  try {
+    const parsed = new URL(rawUrl);
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return false;
+    const h = parsed.hostname.toLowerCase().replace(/^\[|\]$/g, '');
+    if (
+      h === 'localhost' || h.endsWith('.local') || h.endsWith('.internal') ||
+      h === '0.0.0.0' || h === '::1' || h.startsWith('fe80:') || h.startsWith('fc') || h.startsWith('fd') ||
+      /^127\./.test(h) || /^10\./.test(h) || /^192\.168\./.test(h) || /^169\.254\./.test(h) ||
+      /^172\.(1[6-9]|2\d|3[01])\./.test(h)
+    ) {
+      return false;
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+async function readJsonBody(request) {
+  try {
+    return await request.json();
+  } catch {
+    return null;
+  }
+}
+
 export default {
-  async fetch(request) {
+  async fetch(request, env) {
     if (request.method === 'OPTIONS') {
-      return new Response(null, {
-        status: 204,
-        headers: {
-          'Access-Control-Allow-Origin': '*',
-          'Access-Control-Allow-Methods': 'GET, POST, HEAD, OPTIONS',
-          'Access-Control-Allow-Headers': '*',
-          'Access-Control-Max-Age': '86400',
-        },
-      });
+      return new Response(null, { status: 204, headers: CORS_HEADERS });
     }
 
     const reqUrl = new URL(request.url);
+    const path = reqUrl.pathname.replace(/\/+$/, '') || '/';
+
+    // =========================================================
+    // 1. CLOUD DEVICE & PLAYLIST API (Cloudflare KV)
+    // =========================================================
+    if (path.startsWith('/api/')) {
+      if (!env || !env.WAVEPRO_KV) {
+        return jsonResponse({ ok: false, error: 'KV_NOT_BOUND', message: 'Bind KV namespace as WAVEPRO_KV in Cloudflare Worker Settings.' }, 503);
+      }
+
+      // A. Register or Sync Device from Player App (TV / Android / Windows / Web)
+      if (path === '/api/device/sync' && request.method === 'POST') {
+        const body = await readJsonBody(request);
+        if (!body || !body.mac || !body.key) {
+          return jsonResponse({ ok: false, error: 'Missing mac or key' }, 400);
+        }
+        const mac = String(body.mac).trim().toUpperCase();
+        const key = String(body.key).trim();
+        const kvKey = 'dev:' + mac;
+
+        const existingRaw = await env.WAVEPRO_KV.get(kvKey);
+        if (existingRaw) {
+          const existing = JSON.parse(existingRaw);
+          if (String(existing.device_key) !== key) {
+            return jsonResponse({ ok: false, error: 'Device key mismatch' }, 403);
+          }
+          // Check server-side 7-day trial expiration
+          if (existing.expire_date && new Date(existing.expire_date).getTime() <= Date.now() && existing.status === 'trial') {
+            existing.status = 'expired';
+            await env.WAVEPRO_KV.put(kvKey, JSON.stringify(existing));
+          }
+          return jsonResponse({ ok: true, device: existing });
+        }
+
+        // First-time registration: 7-day free trial
+        const now = Date.now();
+        const newDev = {
+          mac,
+          device_key: key,
+          status: 'trial',
+          plan: 'trial_7d',
+          expire_date: new Date(now + 7 * 24 * 3600 * 1000).toISOString(),
+          playlists: Array.isArray(body.playlists) ? body.playlists : [],
+          created_at: new Date(now).toISOString(),
+          updated_at: new Date(now).toISOString(),
+        };
+        await env.WAVEPRO_KV.put(kvKey, JSON.stringify(newDev));
+        return jsonResponse({ ok: true, device: newDev });
+      }
+
+      // B. Portal Lookup (Manage Playlists & Activate pages — requires matching MAC + Key)
+      if (path === '/api/device/lookup' && request.method === 'POST') {
+        const body = await readJsonBody(request);
+        if (!body || !body.mac || !body.key) {
+          return jsonResponse({ ok: false, error: 'Missing mac or key' }, 400);
+        }
+        const mac = String(body.mac).trim().toUpperCase();
+        const key = String(body.key).trim();
+        const raw = await env.WAVEPRO_KV.get('dev:' + mac);
+        if (!raw) return jsonResponse({ ok: false, error: 'device_not_found' }, 404);
+        const dev = JSON.parse(raw);
+        if (String(dev.device_key) !== key) {
+          return jsonResponse({ ok: false, error: 'device_not_found' }, 403);
+        }
+        return jsonResponse({ ok: true, device: dev });
+      }
+
+      // C. Update Playlists (from manage-playlists.html — requires matching MAC + Key)
+      if (path === '/api/device/playlists' && request.method === 'POST') {
+        const body = await readJsonBody(request);
+        if (!body || !body.mac || !body.key || !Array.isArray(body.playlists)) {
+          return jsonResponse({ ok: false, error: 'Invalid payload' }, 400);
+        }
+        const mac = String(body.mac).trim().toUpperCase();
+        const key = String(body.key).trim();
+        const kvKey = 'dev:' + mac;
+        const raw = await env.WAVEPRO_KV.get(kvKey);
+        if (!raw) return jsonResponse({ ok: false, error: 'device_not_found' }, 404);
+        const dev = JSON.parse(raw);
+        if (String(dev.device_key) !== key) {
+          return jsonResponse({ ok: false, error: 'Invalid device key' }, 403);
+        }
+        dev.playlists = body.playlists;
+        dev.updated_at = new Date().toISOString();
+        await env.WAVEPRO_KV.put(kvKey, JSON.stringify(dev));
+        return jsonResponse({ ok: true, device: dev });
+      }
+
+      // D. Admin Protected Endpoints (requires x-admin-key == env.ADMIN_KEY)
+      if (path.startsWith('/api/admin/')) {
+        const configuredAdminKey = env.ADMIN_KEY || '';
+        const providedKey = request.headers.get('x-admin-key') || '';
+        if (!configuredAdminKey || providedKey !== configuredAdminKey) {
+          return jsonResponse({ ok: false, error: 'Unauthorized: invalid or unconfigured ADMIN_KEY' }, 401);
+        }
+
+        // List all registered devices
+        if (path === '/api/admin/devices' && request.method === 'GET') {
+          const listRes = await env.WAVEPRO_KV.list({ prefix: 'dev:', limit: 200 });
+          const devices = [];
+          for (const item of listRes.keys) {
+            const raw = await env.WAVEPRO_KV.get(item.name);
+            if (raw) {
+              try { devices.push(JSON.parse(raw)); } catch {}
+            }
+          }
+          return jsonResponse({ ok: true, devices });
+        }
+
+        // Push playlist &/or activate/suspend any client MAC + Key
+        if (path === '/api/admin/push' && request.method === 'POST') {
+          const body = await readJsonBody(request);
+          if (!body || !body.mac || !body.key) {
+            return jsonResponse({ ok: false, error: 'Missing mac or key' }, 400);
+          }
+          const mac = String(body.mac).trim().toUpperCase();
+          const key = String(body.key).trim();
+          const kvKey = 'dev:' + mac;
+
+          const existingRaw = await env.WAVEPRO_KV.get(kvKey);
+          const now = Date.now();
+          const dev = existingRaw ? JSON.parse(existingRaw) : {
+            mac,
+            device_key: key,
+            status: 'trial',
+            plan: 'trial_7d',
+            expire_date: new Date(now + 7 * 24 * 3600 * 1000).toISOString(),
+            playlists: [],
+            created_at: new Date(now).toISOString(),
+          };
+
+          if (body.name) dev.subscriber_name = String(body.name);
+          if (Array.isArray(body.playlists)) {
+            dev.playlists = body.playlists;
+          }
+          if (body.status) {
+            dev.status = String(body.status);
+          }
+          if (typeof body.planDays === 'number' && body.planDays > 0) {
+            dev.status = 'active';
+            dev.plan = body.planCode || '12m';
+            dev.expire_date = new Date(now + body.planDays * 24 * 3600 * 1000).toISOString();
+          }
+          if (body.activationCode) {
+            dev.activation_code = String(body.activationCode);
+          }
+          dev.updated_at = new Date(now).toISOString();
+          await env.WAVEPRO_KV.put(kvKey, JSON.stringify(dev));
+          return jsonResponse({ ok: true, device: dev });
+        }
+      }
+
+      return jsonResponse({ ok: false, error: 'Unknown API endpoint' }, 404);
+    }
+
+    // =========================================================
+    // 2. IPTV STREAM & API RELAY PROXY (?url=...)
+    // =========================================================
     const target = reqUrl.searchParams.get('url');
     if (!target) {
-      return new Response('WavePro Cloud Relay Active. Pass ?url=http://...', {
+      return new Response('WavePro Cloud Relay & KV Backend Active. Pass ?url=http://...', {
         status: 200,
-        headers: { 'Access-Control-Allow-Origin': '*', 'Content-Type': 'text/plain' },
+        headers: { ...CORS_HEADERS, 'Content-Type': 'text/plain' },
       });
     }
 
-    // SSRF protection: block private/internal/metadata targets
-    try {
-      const parsed = new URL(target);
-      if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
-        return new Response('Forbidden protocol', { status: 403 });
-      }
-      const h = parsed.hostname.toLowerCase().replace(/^\[|\]$/g, '');
-      if (
-        h === 'localhost' || h.endsWith('.local') || h.endsWith('.internal') ||
-        h === '0.0.0.0' || h === '::1' || h.startsWith('fe80:') || h.startsWith('fc') || h.startsWith('fd') ||
-        /^127\./.test(h) || /^10\./.test(h) || /^192\.168\./.test(h) || /^169\.254\./.test(h) ||
-        /^172\.(1[6-9]|2\d|3[01])\./.test(h)
-      ) {
-        return new Response('Forbidden private target', { status: 403 });
-      }
-    } catch {
-      return new Response('Invalid URL', { status: 400 });
+    if (!isSafePublicUrl(target)) {
+      return new Response('Forbidden private or invalid URL', { status: 403, headers: CORS_HEADERS });
     }
 
     const forwardHeaders = new Headers();
@@ -69,11 +251,11 @@ export default {
       if (acceptRanges) respHeaders.set('Accept-Ranges', acceptRanges);
       if (contentRange) respHeaders.set('Content-Range', contentRange);
 
-      // Rewrite relative & absolute segment URLs inside M3U8 playlists so video chunks also pass through relay
       const isM3u8 = contentType.toLowerCase().includes('mpegurl') || target.toLowerCase().split('?')[0].endsWith('.m3u8');
       if (isM3u8) {
         const text = await upstream.text();
-        const baseTarget = target.substring(0, target.lastIndexOf('/') + 1);
+        const finalTarget = upstream.url || target;
+        const baseTarget = finalTarget.substring(0, finalTarget.lastIndexOf('/') + 1);
         const workerOrigin = reqUrl.origin;
         const rewritten = text.split(/\r?\n/).map((line) => {
           const trimmed = line.trim();
@@ -110,7 +292,7 @@ export default {
     } catch (err) {
       return new Response(`Proxy upstream error: ${err.message}`, {
         status: 502,
-        headers: { 'Access-Control-Allow-Origin': '*', 'Content-Type': 'text/plain' },
+        headers: { ...CORS_HEADERS, 'Content-Type': 'text/plain' },
       });
     }
   },

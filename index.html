@@ -3479,8 +3479,8 @@
                 return _origFetch(url, options);
             }
 
-            // Do not double-proxy internal, same-origin, already-proxied, or relative asset requests
-            if (!/^https?:\/\//i.test(urlStr) || urlStr.includes('/api/proxy?url=') || urlStr.includes('/api/node-proxy?url=') || urlStr.includes('/proxy?url=')) {
+            // Do not double-proxy internal, same-origin, already-proxied, cloud backend, or relative asset requests
+            if (!/^https?:\/\//i.test(urlStr) || urlStr.includes('/api/proxy?url=') || urlStr.includes('/api/node-proxy?url=') || urlStr.includes('/proxy?url=') || urlStr.includes('.workers.dev/api/')) {
                 return _origFetch(url, options);
             }
             try {

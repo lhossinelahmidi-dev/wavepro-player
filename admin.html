@@ -559,6 +559,10 @@
                         For clients who don't know how to add a playlist: enter their MAC + Device Key and push their Xtream or M3U playlist directly to their TV/Phone.
                     </p>
                 </div>
+                <div style="display: flex; gap: 8px; align-items: center;">
+                    <input type="password" id="inAdminKey" class="input-dark" placeholder="Admin Secret Key" style="width: 190px;" onchange="saveAdminKeyInput()">
+                    <button type="button" class="btn-action" style="height: 36px;" onclick="loadDevicesFromCloud()">Sync Cloud</button>
+                </div>
             </div>
 
             <form id="formPushPlaylist" onsubmit="handlePushPlaylistToClient(event)">
@@ -852,8 +856,51 @@
             document.getElementById('pushM3uGrp').style.display = showX ? 'none' : 'block';
         }
 
+        function getAdminKey() {
+            const el = document.getElementById('inAdminKey');
+            const val = el && el.value.trim() ? el.value.trim() : (localStorage.getItem('wavepro_admin_key_v1') || '');
+            return val;
+        }
+
+        function saveAdminKeyInput() {
+            const el = document.getElementById('inAdminKey');
+            if (el) localStorage.setItem('wavepro_admin_key_v1', el.value.trim());
+        }
+
+        async function loadDevicesFromCloud() {
+            const adminKey = getAdminKey();
+            if (!adminKey) {
+                showAlert('Enter your Admin Secret Key first (same ADMIN_KEY set in Cloudflare Worker).', false);
+                return;
+            }
+            if (!window.WaveProCloud) return;
+            const res = await window.WaveProCloud.adminListDevices(adminKey);
+            if (!res.ok) {
+                showAlert(`Cloud sync error: ${res.reason}`, false);
+                return;
+            }
+            const merged = res.devices.map(d => ({
+                id: 'dev_' + d.mac,
+                mac: d.mac,
+                key: d.device_key,
+                name: d.subscriber_name || 'Client Device',
+                serverName: (d.playlists && d.playlists[0] && d.playlists[0].name) ? d.playlists[0].name : 'No Playlist',
+                plan: d.plan || 'trial_7d',
+                expireDate: d.expire_date,
+                status: d.status || 'trial',
+                created: d.created_at
+            }));
+            saveManagedDevices(merged);
+            showAlert(`Synced ${merged.length} device(s) from Cloudflare KV!`);
+        }
+
         async function handlePushPlaylistToClient(e) {
             e.preventDefault();
+            const adminKey = getAdminKey();
+            if (!adminKey) {
+                showAlert('Please enter your Admin Secret Key first.', false);
+                return;
+            }
             const mac = document.getElementById('pushMac').value.trim().toUpperCase();
             const key = document.getElementById('pushKey').value.trim();
             const name = document.getElementById('pushPlName').value.trim();
@@ -877,28 +924,19 @@
             }
 
             if (window.WaveProCloud && window.WaveProCloud.isConfigured()) {
-                const dev = await window.WaveProCloud.fetchDevice(mac, key);
-                if (!dev) {
-                    showAlert(`Device ${mac} with Key ${key} not found in Cloud DB. Ask client to open the app once first.`, false);
-                    return;
-                }
-                const nextList = [pl].concat((dev.playlists || []).map(p => Object.assign({}, p, { isActive: false })));
-                const res = await window.WaveProCloud.updateDevicePlaylists(mac, key, nextList);
+                const res = await window.WaveProCloud.adminPushDevice(adminKey, {
+                    mac,
+                    key,
+                    playlists: [pl]
+                });
                 if (res.ok) {
-                    showAlert(`Playlist "${name}" sent to ${mac}! Client just clicks RELOAD / CONTINUE.`);
+                    showAlert(`Playlist "${name}" pushed to Cloudflare KV for ${mac}! Client just clicks RELOAD / CONTINUE.`);
                     e.target.reset();
                     toggleAdminPushType();
+                    loadDevicesFromCloud().catch(() => {});
                 } else {
                     showAlert(`Cloud error: ${res.reason}`, false);
                 }
-            } else {
-                // Local browser fallback (same device) + clear notice
-                const cur = getSavedServers();
-                cur.forEach(s => s.isActive = false);
-                cur.unshift(pl);
-                localStorage.setItem('wavepro_saved_servers_v2', JSON.stringify(cur));
-                broadcastSync({ type: 'DEVICE_ACTIVATED', mac, server: pl });
-                showAlert(`Saved locally! To push remotely to clients on other devices, add your Supabase URL & Key in cloud-sync.js.`, true);
             }
         }
 
@@ -1133,6 +1171,9 @@
 
         // On Load
         window.addEventListener('DOMContentLoaded', () => {
+            const savedKey = localStorage.getItem('wavepro_admin_key_v1') || '';
+            const keyEl = document.getElementById('inAdminKey');
+            if (keyEl && savedKey) keyEl.value = savedKey;
             populateServerDropdown();
             renderDevicesTable();
         });
