@@ -602,10 +602,11 @@
                         <label class="f-label">M3U Playlist URL</label>
                         <input type="url" id="pushM3uUrl" class="input-dark" placeholder="http://domain.com:8080/get.php?...">
                     </div>
-                    <div>
-                        <button type="submit" class="btn-action primary" style="height: 38px; width: 100%;">
+                    <div style="grid-column: 1 / -1; display: flex; align-items: center; gap: 12px; flex-wrap: wrap;">
+                        <button type="submit" class="btn-action primary" style="height: 38px; min-width: 210px;">
                             Send Playlist to Client
                         </button>
+                        <span id="pushStatusInline" style="font-size: 0.85rem; font-weight: 600;"></span>
                     </div>
                 </div>
             </form>
@@ -750,14 +751,29 @@
             });
         }
 
+        function setInlinePushStatus(msg, isOk) {
+            const el = document.getElementById('pushStatusInline');
+            if (el) {
+                el.style.color = isOk ? '#4ade80' : '#f87171';
+                el.innerText = msg;
+            }
+        }
+
         function showAlert(msg, isSuccess = true) {
             const box = document.getElementById('alertBox');
+            if (!box) return;
+            box.style.position = 'fixed';
+            box.style.top = '16px';
+            box.style.right = '16px';
+            box.style.zIndex = '9999';
+            box.style.maxWidth = '480px';
+            box.style.boxShadow = '0 10px 30px rgba(0,0,0,0.45)';
             box.style.display = 'block';
             box.innerText = msg;
-            box.style.background = isSuccess ? 'rgba(16, 185, 129, 0.18)' : 'rgba(239, 68, 68, 0.18)';
-            box.style.color = isSuccess ? '#10b981' : '#ef4444';
-            box.style.border = isSuccess ? '1px solid rgba(16, 185, 129, 0.3)' : '1px solid rgba(239, 68, 68, 0.3)';
-            setTimeout(() => { box.style.display = 'none'; }, 4000);
+            box.style.background = isSuccess ? 'rgba(16, 185, 129, 0.22)' : 'rgba(239, 68, 68, 0.22)';
+            box.style.color = isSuccess ? '#4ade80' : '#f87171';
+            box.style.border = isSuccess ? '1px solid rgba(16, 185, 129, 0.45)' : '1px solid rgba(239, 68, 68, 0.45)';
+            setTimeout(() => { box.style.display = 'none'; }, 6000);
         }
 
         function _waveProHashToken(inputStr) {
@@ -889,6 +905,7 @@
             const res = await window.WaveProCloud.adminListDevices(adminKey);
             if (!res.ok) {
                 showAlert(`Cloud sync error: ${res.reason}`, false);
+                setInlinePushStatus(`❌ ${res.reason} (check Admin Secret Key)`, false);
                 return;
             }
             const merged = res.devices.map(d => ({
@@ -904,6 +921,7 @@
             }));
             saveManagedDevices(merged);
             showAlert(`Synced ${merged.length} device(s) from Cloudflare KV!`);
+            setInlinePushStatus(`✅ Connected to Cloudflare KV (${merged.length} device(s))`, true);
         }
 
         async function handlePushPlaylistToClient(e) {
@@ -911,6 +929,7 @@
             const adminKey = getAdminKey();
             if (!adminKey) {
                 showAlert('Please enter your Admin Secret Key first.', false);
+                setInlinePushStatus('❌ Enter Admin Secret Key first', false);
                 return;
             }
             const mac = document.getElementById('pushMac').value.trim().toUpperCase();
@@ -945,11 +964,13 @@
                 });
                 if (res.ok) {
                     showAlert(`Playlist "${name}" pushed to Cloudflare KV for ${mac}! Client just clicks RELOAD / CONTINUE.`);
+                    setInlinePushStatus(`✅ Sent "${name}" to ${mac}!`, true);
                     e.target.reset();
                     toggleAdminPushType();
                     loadDevicesFromCloud().catch(() => {});
                 } else {
                     showAlert(`Cloud error: ${res.reason}`, false);
+                    setInlinePushStatus(`❌ Error: ${res.reason}`, false);
                 }
             }
         }
