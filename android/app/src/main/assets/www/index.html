@@ -8003,6 +8003,9 @@
             updateDashboardCounters();
             checkDeviceActivation();
             syncDeviceWithCloud();
+            setInterval(() => {
+                if (getSavedServers().length === 0) syncDeviceWithCloud();
+            }, 20000);
             updateSmartersClock();
 
             const overlay = document.getElementById('unactivatedOverlay');

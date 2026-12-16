@@ -1069,7 +1069,8 @@
                     <td><span style="font-size: 0.78rem; color: #93c5fd; font-weight: 600;">${escapeHtml(item.serverName || 'Business Cloud')}</span></td>
                     <td style="font-size: 0.75rem; color: var(--text-muted); font-family: var(--font-mono);">${item.expireDate.split('T')[0]}</td>
                     <td>
-                        <div style="display: flex; gap: 6px;">
+                        <div style="display: flex; gap: 6px; flex-wrap: wrap;">
+                            <button class="btn-table" style="background: rgba(59,130,246,0.2); border-color: #3b82f6; color: #93c5fd;" title="Push Playlist to this device" onclick="selectClientForPlaylist('${escapeHtml(item.mac)}', '${escapeHtml(item.key)}')">+ Playlist</button>
                             <button class="btn-table" title="Add 1 Month" onclick="extendSubscription('${item.id}', 1)">+1M</button>
                             <button class="btn-table" title="Add 1 Year" onclick="extendSubscription('${item.id}', 12)">+1Y</button>
                             <button class="btn-table ${item.status === 'active' ? 'warning' : ''}" onclick="toggleDeviceStatus('${item.id}')">
@@ -1085,6 +1086,17 @@
             document.getElementById('mActive').innerText = totalActive;
             document.getElementById('mWatching').innerText = totalWatching;
             document.getElementById('mExpired').innerText = totalExpired;
+        }
+
+        function selectClientForPlaylist(mac, key) {
+            const mEl = document.getElementById('pushMac');
+            const kEl = document.getElementById('pushKey');
+            const nEl = document.getElementById('pushPlName');
+            if (mEl) mEl.value = mac;
+            if (kEl) kEl.value = key;
+            const form = document.getElementById('formPushPlaylist');
+            if (form) form.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            if (nEl) setTimeout(() => nEl.focus(), 250);
         }
 
         function escapeHtml(str) {
@@ -1187,7 +1199,10 @@
         window.addEventListener('DOMContentLoaded', () => {
             const savedKey = localStorage.getItem('wavepro_admin_key_v1') || '';
             const keyEl = document.getElementById('inAdminKey');
-            if (keyEl && savedKey) keyEl.value = savedKey;
+            if (keyEl && savedKey) {
+                keyEl.value = savedKey;
+                loadDevicesFromCloud().catch(() => {});
+            }
             populateServerDropdown();
             renderDevicesTable();
         });
