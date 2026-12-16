@@ -42,6 +42,10 @@ function isSafePublicUrl(rawUrl) {
   }
 }
 
+function isWaveProMac(mac) {
+  return /^44:7D:E0:[0-9A-F]{2}:[0-9A-F]{2}:[0-9A-F]{2}$/.test(String(mac || '').trim().toUpperCase());
+}
+
 async function readJsonBody(request) {
   try {
     return await request.json();
@@ -75,6 +79,9 @@ export default {
         }
         const mac = String(body.mac).trim().toUpperCase();
         const key = String(body.key).trim();
+        if (!isWaveProMac(mac) || !/^\d{6}$/.test(key)) {
+          return jsonResponse({ ok: false, error: 'Invalid WavePro MAC or Device Key' }, 403);
+        }
         const kvKey = 'dev:' + mac;
 
         const existingRaw = await env.WAVEPRO_KV.get(kvKey);
@@ -132,6 +139,9 @@ export default {
         }
         const mac = String(body.mac).trim().toUpperCase();
         const key = String(body.key).trim();
+        if (!isWaveProMac(mac) || !/^\d{6}$/.test(key)) {
+          return jsonResponse({ ok: false, error: 'Invalid WavePro MAC or Device Key' }, 403);
+        }
         const kvKey = 'dev:' + mac;
         const raw = await env.WAVEPRO_KV.get(kvKey);
         if (!raw) return jsonResponse({ ok: false, error: 'device_not_found' }, 404);
@@ -174,19 +184,20 @@ export default {
           }
           const mac = String(body.mac).trim().toUpperCase();
           const key = String(body.key).trim();
+          if (!isWaveProMac(mac)) {
+            return jsonResponse({ ok: false, error: 'Not a valid WavePro MAC (must start with 44:7D:E0)' }, 403);
+          }
           const kvKey = 'dev:' + mac;
 
           const existingRaw = await env.WAVEPRO_KV.get(kvKey);
+          if (!existingRaw) {
+            return jsonResponse({ ok: false, error: 'MAC not registered by WavePro App yet (ask client to open app first)' }, 404);
+          }
+          const dev = JSON.parse(existingRaw);
+          if (String(dev.device_key) !== key) {
+            return jsonResponse({ ok: false, error: 'Device Key does not match this WavePro MAC' }, 403);
+          }
           const now = Date.now();
-          const dev = existingRaw ? JSON.parse(existingRaw) : {
-            mac,
-            device_key: key,
-            status: 'trial',
-            plan: 'trial_7d',
-            expire_date: new Date(now + 7 * 24 * 3600 * 1000).toISOString(),
-            playlists: [],
-            created_at: new Date(now).toISOString(),
-          };
 
           if (body.name) dev.subscriber_name = String(body.name);
           if (Array.isArray(body.playlists)) {
