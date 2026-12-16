@@ -5877,7 +5877,10 @@
             updateDashboardCounters();
         }
 
-        function ensureActiveAccessAndPlaylist() {
+        async function ensureActiveAccessAndPlaylist() {
+            if (getSavedServers().length === 0) {
+                await syncDeviceWithCloud();
+            }
             const trialInfo = getDeviceTrialInfo();
             if (trialInfo.isSuspended || trialInfo.isExpired) {
                 showWelcomeActivationScreen(true);
@@ -5891,8 +5894,8 @@
             return true;
         }
 
-        function openLiveTv() {
-            if (!ensureActiveAccessAndPlaylist()) return;
+        async function openLiveTv() {
+            if (!(await ensureActiveAccessAndPlaylist())) return;
             console.log('[WavePro] Navigating to LIVE TV');
             const homeSec = document.getElementById('homeDashboardSection');
             const playerSec = document.getElementById('streamPlayerSection');
@@ -5901,8 +5904,8 @@
             switchSection('live');
         }
 
-        function openMovies() {
-            if (!ensureActiveAccessAndPlaylist()) return;
+        async function openMovies() {
+            if (!(await ensureActiveAccessAndPlaylist())) return;
             console.log('[WavePro] Navigating to MOVIES');
             const homeSec = document.getElementById('homeDashboardSection');
             const playerSec = document.getElementById('streamPlayerSection');
@@ -5911,8 +5914,8 @@
             switchSection('vod');
         }
 
-        function openSeries() {
-            if (!ensureActiveAccessAndPlaylist()) return;
+        async function openSeries() {
+            if (!(await ensureActiveAccessAndPlaylist())) return;
             console.log('[WavePro] Navigating to SERIES');
             const homeSec = document.getElementById('homeDashboardSection');
             const playerSec = document.getElementById('streamPlayerSection');
@@ -7746,8 +7749,13 @@
 
                 if (Array.isArray(remote.playlists) && remote.playlists.length > 0) {
                     localStorage.setItem(STORAGE_SERVERS, JSON.stringify(remote.playlists));
+                    categoriesData = { live: [], vod: [], series: [] };
+                    activeCategoryId = null;
+                    activeStreamsList = [];
                     updateTopBarServerName();
                     updateDashboardCounters();
+                    const addModal = document.getElementById('modalAddPlaylist');
+                    if (addModal && addModal.style.display === 'flex') closeAddPlaylistModal();
                 }
             } catch(e) {}
         }
@@ -7770,7 +7778,9 @@
         }
 
         function reloadPortal() {
-            showWelcomeActivationScreen(true);
+            syncDeviceWithCloud().finally(() => {
+                showWelcomeActivationScreen(true);
+            });
         }
 
         function renderFallbackQrCode() {

@@ -839,11 +839,23 @@
             broadcastSync({ type: 'DEVICE_ACTIVATED', mac: mac, server: srv });
 
             if (window.WaveProCloud && window.WaveProCloud.isConfigured()) {
-                const days = plan === '24m' ? 730 : (plan === '12m' ? 365 : (plan === '6m' ? 180 : (plan === '3m' ? 90 : (plan === '1m' ? 30 : 1))));
-                window.WaveProCloud.activateDeviceInCloud(mac, key, days, plan, activationCode).catch(() => {});
-                if (srv) {
-                    window.WaveProCloud.updateDevicePlaylists(mac, key, [srv]).catch(() => {});
+                const adminKey = getAdminKey();
+                if (!adminKey) {
+                    showAlert(`Saved locally, but enter Admin Secret Key first to sync ${mac} to Cloud!`, false);
+                    return;
                 }
+                const days = plan === '24m' ? 730 : (plan === '12m' ? 365 : (plan === '6m' ? 180 : (plan === '3m' ? 90 : (plan === '1m' ? 30 : 1))));
+                const pushPayload = { mac, key, name, planDays: days, planCode: plan, activationCode };
+                if (srv && (srv.host || srv.url)) {
+                    pushPayload.playlists = [srv];
+                }
+                window.WaveProCloud.adminPushDevice(adminKey, pushPayload).then(res => {
+                    if (!res.ok) {
+                        showAlert(`Cloud sync failed: ${res.reason}`, false);
+                    } else {
+                        loadDevicesFromCloud().catch(() => {});
+                    }
+                });
             }
         }
 
@@ -908,7 +920,9 @@
 
             const pl = { id: 'srv_' + Date.now(), name, type, isActive: true };
             if (type === 'xtream') {
-                pl.host = document.getElementById('pushHost').value.trim();
+                let rawHost = document.getElementById('pushHost').value.trim().replace(/\/+$/, '');
+                if (rawHost && !/^https?:\/\//i.test(rawHost)) rawHost = 'http://' + rawHost;
+                pl.host = rawHost;
                 pl.user = document.getElementById('pushUser').value.trim();
                 pl.pass = document.getElementById('pushPass').value.trim();
                 if (!pl.host || !pl.user || !pl.pass) {
