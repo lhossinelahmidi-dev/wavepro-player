@@ -118,16 +118,27 @@ export default {
           return jsonResponse({ ok: true, device: existing });
         }
 
-        // Limit new 7-day free-trial registrations per client IP (max 3 per 30 days)
+        // Check if this IP already registered a device before: restore its exact old MAC & status (even after reinstall/7d expiry)
         const clientIp = (request.headers.get('cf-connecting-ip') || '').trim();
         if (clientIp) {
-          const ipKey = 'ip_trials:' + clientIp;
-          const ipCountRaw = await env.WAVEPRO_KV.get(ipKey);
-          const ipCount = ipCountRaw ? parseInt(ipCountRaw, 10) : 0;
-          if (ipCount >= 3) {
-            return jsonResponse({ ok: false, error: 'Free trial limit reached for this network. Please activate an existing device.' }, 429);
+          const ipDevKey = 'ip_device:' + clientIp;
+          const ipDevRaw = await env.WAVEPRO_KV.get(ipDevKey);
+          if (ipDevRaw) {
+            try {
+              const ipRec = JSON.parse(ipDevRaw);
+              if (ipRec && ipRec.mac) {
+                const oldRaw = await env.WAVEPRO_KV.get('dev:' + ipRec.mac);
+                if (oldRaw) {
+                  const oldDev = JSON.parse(oldRaw);
+                  if (oldDev.expire_date && new Date(oldDev.expire_date).getTime() <= Date.now() && oldDev.status === 'trial') {
+                    oldDev.status = 'expired';
+                    await env.WAVEPRO_KV.put('dev:' + ipRec.mac, JSON.stringify(oldDev));
+                  }
+                  return jsonResponse({ ok: true, restored: true, device: oldDev });
+                }
+              }
+            } catch {}
           }
-          await env.WAVEPRO_KV.put(ipKey, String(ipCount + 1), { expirationTtl: 30 * 86400 });
         }
 
         // First-time registration: 7-day free trial
@@ -143,6 +154,9 @@ export default {
           updated_at: new Date(now).toISOString(),
         };
         await env.WAVEPRO_KV.put(kvKey, JSON.stringify(newDev));
+        if (clientIp) {
+          await env.WAVEPRO_KV.put('ip_device:' + clientIp, JSON.stringify({ mac }));
+        }
         return jsonResponse({ ok: true, device: newDev });
       }
 

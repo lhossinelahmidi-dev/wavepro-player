@@ -7738,18 +7738,40 @@
                     playlists: getSavedServers()
                 });
                 if (!remote) return;
+                // If server restored an existing device bound to this IP (e.g. after reinstall or wipe), adopt its exact old MAC & Key
+                const effectiveMac = (remote.mac ? String(remote.mac).toLowerCase() : info.mac);
+                const effectiveKey = (remote.device_key ? String(remote.device_key) : info.key);
+                const macChanged = effectiveMac.toUpperCase() !== info.mac.toUpperCase();
+                if (macChanged) {
+                    localStorage.setItem('wavepro_device_mac', effectiveMac);
+                    localStorage.setItem('wavepro_device_key', effectiveKey);
+                }
+
                 // Apply remote activation/status & playlists pushed from Portal Website
                 let list = [];
                 try { list = JSON.parse(localStorage.getItem('wavepro_managed_devices_v1') || '[]'); } catch(e) {}
-                const idx = list.findIndex(d => d.mac && d.mac.toUpperCase() === info.mac.toUpperCase());
+                const idx = list.findIndex(d => d.mac && d.mac.toUpperCase() === effectiveMac.toUpperCase());
                 const mergedDev = Object.assign({}, info.dev, {
+                    mac: effectiveMac,
+                    key: effectiveKey,
                     status: remote.status || info.dev.status,
                     plan: remote.plan || info.dev.plan,
                     expireDate: remote.expire_date || info.dev.expireDate
                 });
-                if (idx !== -1) list[idx] = mergedDev;
-                else list.unshift(mergedDev);
+                if (macChanged) {
+                    list = list.filter(d => !d.mac || d.mac.toUpperCase() !== info.mac.toUpperCase());
+                }
+                if (idx !== -1 && !macChanged) list[idx] = mergedDev;
+                else {
+                    const existIdx = list.findIndex(d => d.mac && d.mac.toUpperCase() === effectiveMac.toUpperCase());
+                    if (existIdx !== -1) list[existIdx] = mergedDev;
+                    else list.unshift(mergedDev);
+                }
                 localStorage.setItem('wavepro_managed_devices_v1', JSON.stringify(list));
+                if (macChanged) {
+                    try { if (typeof renderWelcomeDeviceIds === 'function') renderWelcomeDeviceIds(); } catch(e) {}
+                    try { if (typeof checkDeviceActivation === 'function') checkDeviceActivation(true); } catch(e) {}
+                }
 
                 if (Array.isArray(remote.playlists) && remote.playlists.length > 0) {
                     localStorage.setItem(STORAGE_SERVERS, JSON.stringify(remote.playlists));
