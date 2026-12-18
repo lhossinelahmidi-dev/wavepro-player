@@ -96,15 +96,16 @@ class WaveProRequestHandler(http.server.SimpleHTTPRequestHandler):
                     else:
                         target_url = target_url + '.ts'
 
-            # For continuous live streams or video: terminate any existing upstream connection immediately
-            # This guarantees that IPTV servers with max_connections: 1 never throw HTTP 458 on channel change!
+            # For continuous live .ts streams only (not HLS segments, not Range VOD requests):
+            # terminate any existing upstream connection immediately so max_connections: 1 never throws HTTP 458.
+            import re as _re
+            clean_path = target_url.split('?')[0].lower()
+            is_hls_segment = bool(_re.search(r'(?:hls|seg|chunk|fragment)|[_-]\d+\.ts$', clean_path))
             is_potential_stream = (
-                target_url.lower().endswith('.ts') or 
-                target_url.lower().endswith('.mp4') or 
-                target_url.lower().endswith('.mkv') or 
-                '/live/' in target_url or 
-                '/movie/' in target_url or 
-                '/series/' in target_url
+                'Range' not in self.headers and
+                not is_hls_segment and
+                (clean_path.endswith('.ts') or '/live/' in clean_path) and
+                not clean_path.endswith('.m3u8')
             )
             if is_potential_stream:
                 global active_stream_resp
@@ -117,25 +118,32 @@ class WaveProRequestHandler(http.server.SimpleHTTPRequestHandler):
                         active_stream_resp = None
 
             try:
-                headers = {'User-Agent': USER_AGENT}
+                headers = {'User-Agent': USER_AGENT, 'Accept': '*/*'}
                 if 'Range' in self.headers:
                     headers['Range'] = self.headers['Range']
-                if 'Accept' in self.headers:
-                    headers['Accept'] = self.headers['Accept']
 
                 req = urllib.request.Request(target_url, headers=headers)
-                resp = urllib.request.urlopen(req, timeout=15, context=ssl_context)
+                try:
+                    resp = urllib.request.urlopen(req, timeout=15, context=ssl_context)
+                except urllib.error.HTTPError as ue:
+                    if ue.code in (401, 403, 406):
+                        fallback_headers = dict(headers)
+                        fallback_headers['User-Agent'] = 'VLC/3.0.18 LibVLC/3.0.18'
+                        resp = urllib.request.urlopen(urllib.request.Request(target_url, headers=fallback_headers), timeout=15, context=ssl_context)
+                    else:
+                        raise
                 status = resp.status
+                final_url = resp.geturl() or target_url
                 content_type = resp.headers.get('Content-Type', 'application/octet-stream')
 
-                # Rewrite relative URLs in M3U8 playlists so chunks pass through proxy
-                is_m3u8 = 'mpegurl' in content_type.lower() or target_url.lower().endswith('.m3u8') or target_url.lower().endswith('.m3u')
+                # Rewrite relative URLs in M3U8 playlists against final post-redirect URL
+                final_clean = final_url.split('?')[0].lower()
+                is_m3u8 = 'mpegurl' in content_type.lower() or final_clean.endswith('.m3u8') or final_clean.endswith('.m3u') or clean_path.endswith('.m3u8')
 
                 if is_m3u8:
                     content = resp.read()
-                    base_target = target_url.rsplit('/', 1)[0] + '/'
+                    base_target = final_url.rsplit('/', 1)[0] + '/'
                     try:
-                        import re as _re
                         text = content.decode('utf-8', errors='ignore')
                         lines = text.splitlines()
                         rewritten = []
@@ -147,7 +155,7 @@ class WaveProRequestHandler(http.server.SimpleHTTPRequestHandler):
                                 else:
                                     chunk_url = urllib.parse.urljoin(base_target, stripped)
                                 rewritten.append(f"/proxy?url={urllib.parse.quote(chunk_url, safe='')}")
-                            elif stripped.startswith('#EXT-X-KEY:') and 'URI="' in stripped:
+                            elif (stripped.startswith('#EXT-X-KEY:') or stripped.startswith('#EXT-X-MAP:')) and 'URI="' in stripped:
                                 def replace_key(m):
                                     k_u = m.group(1)
                                     if not (k_u.startswith('http://') or k_u.startswith('https://')):

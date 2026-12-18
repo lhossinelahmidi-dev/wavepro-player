@@ -6464,7 +6464,8 @@
         async function loadSeriesEpisodes(seriesItem) {
             const container = document.getElementById('mediaListBody');
             const srv = getActiveServer();
-            const hostClean = (srv.host || '').replace(/\/+$/, '');
+            let hostClean = (srv.host || '').trim().replace(/\/+$/, '');
+            if (hostClean && !/^https?:\/\//i.test(hostClean)) hostClean = 'http://' + hostClean;
             const title = seriesItem.name || 'Series';
             container.innerHTML = `<div style="padding: 16px; text-align: center; color: var(--text-muted); font-size: 0.8rem;">Loading episodes for ${escapeHtml(title)}...</div>`;
 
@@ -7020,7 +7021,8 @@
                 else if (rawStreamUrl.includes('.ts') || rawStreamUrl.includes('/live/') || currentSection === 'live') streamFormat = mpegtsSupported ? 'mpegts' : 'hls';
                 else streamFormat = 'direct';
             } else if (srv.type === 'xtream' || (srv.host && srv.user && srv.pass)) {
-                const hostClean = (srv.host || '').replace(/\/+$/, '');
+                let hostClean = (srv.host || '').trim().replace(/\/+$/, '');
+                if (hostClean && !/^https?:\/\//i.test(hostClean)) hostClean = 'http://' + hostClean;
                 if (currentSection === 'live') {
                     if (badgeEl) {
                         badgeEl.innerText = 'LIVE';
@@ -7172,13 +7174,23 @@
                 // 2. Retry via Node.js TCP socket proxy (/api/node-proxy) if Edge proxy failed
                 if (canTryNodeFallback()) {
                     triedNodeProxy = true;
-                    const nodeStreamUrl = getProxiedStreamUrl(rawStreamUrl, true);
+                    const useHlsFallback = streamFormat === 'hls' || rawStreamUrl.includes('.m3u8');
+                    const nodeTargetUrl = useHlsFallback ? rawStreamUrl : (currentSection === 'live' && rawStreamUrl.includes('.ts') ? rawStreamUrl.replace(/\.ts($|\?)/, '.m3u8$1') : rawStreamUrl);
+                    const nodeStreamUrl = getProxiedStreamUrl(nodeTargetUrl, true);
                     console.log('[WavePro] Retrying video via Node.js TCP proxy:', nodeStreamUrl);
                     if (spTxt) spTxt.innerText = 'Switching stream relay...';
                     if (sp) sp.style.display = 'flex';
                     stopAllPlayers();
-                    if (streamFormat === 'hls' || rawStreamUrl.includes('.m3u8')) {
-                        playHlsStream(nodeStreamUrl, onPlaySuccess, onPlayError, Boolean(window.Hls && window.Hls.isSupported()));
+                    if ((useHlsFallback || nodeTargetUrl.includes('.m3u8')) && window.Hls && window.Hls.isSupported()) {
+                        playHlsStream(nodeStreamUrl, onPlaySuccess, onPlayError, true);
+                    } else if (streamFormat === 'mpegts' && window.mpegts && window.mpegts.isSupported() && nodeTargetUrl.includes('.ts')) {
+                        try {
+                            activeMpegtsPlayer = window.mpegts.createPlayer({ type: 'mpegts', isLive: (currentSection === 'live'), url: nodeStreamUrl }, { enableWorker: false, enableStashBuffer: true, stashInitialSize: 128 * 1024, fixAudioTimestampGap: true });
+                            activeMpegtsPlayer.attachMediaElement(video);
+                            activeMpegtsPlayer.load();
+                            activeMpegtsPlayer.on(window.mpegts.Events.ERROR, (et, ed) => onPlayError(ed || et));
+                            activeMpegtsPlayer.play().catch(e => { if (myPlayToken === window._waveproPlayToken) onPlayError(e); });
+                        } catch(me) { onPlayError(me); }
                     } else if (video) {
                         video.src = nodeStreamUrl;
                         video.play().catch(e => { if (myPlayToken === window._waveproPlayToken) onPlayError(e); });
