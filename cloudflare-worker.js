@@ -240,20 +240,31 @@ export default {
           }
           const mac = String(body.mac).trim().toUpperCase();
           const key = String(body.key).trim();
-          if (!isWaveProMac(mac)) {
-            return jsonResponse({ ok: false, error: 'Not a valid WavePro MAC (must start with 44:7D:E0)' }, 403);
+          if (!isWaveProMac(mac) || !/^\d{6}$/.test(key)) {
+            return jsonResponse({ ok: false, error: 'Not a valid WavePro MAC (44:7D:E0:XX:XX:XX) or 6-digit Key' }, 403);
           }
           const kvKey = 'dev:' + mac;
+          const now = Date.now();
 
           const existingRaw = await env.WAVEPRO_KV.get(kvKey);
-          if (!existingRaw) {
-            return jsonResponse({ ok: false, error: 'MAC not registered by WavePro App yet (ask client to open app first)' }, 404);
+          let dev;
+          if (existingRaw) {
+            dev = JSON.parse(existingRaw);
+            if (String(dev.device_key) !== key) {
+              return jsonResponse({ ok: false, error: 'Device Key does not match this WavePro MAC' }, 403);
+            }
+          } else {
+            dev = {
+              mac,
+              device_key: key,
+              status: 'active',
+              plan: body.planCode || '12m',
+              expire_date: new Date(now + 365 * 24 * 3600 * 1000).toISOString(),
+              playlists: [],
+              created_at: new Date(now).toISOString(),
+              updated_at: new Date(now).toISOString(),
+            };
           }
-          const dev = JSON.parse(existingRaw);
-          if (String(dev.device_key) !== key) {
-            return jsonResponse({ ok: false, error: 'Device Key does not match this WavePro MAC' }, 403);
-          }
-          const now = Date.now();
 
           if (body.name) dev.subscriber_name = String(body.name);
           if (Array.isArray(body.playlists)) {
