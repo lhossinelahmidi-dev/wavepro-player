@@ -3380,14 +3380,6 @@
         const STORAGE_CLOUD_PROXY = 'wavepro_cloud_proxy_v1';
 
         function getCloudProxyUrl() {
-            try {
-                const urlRelay = new URLSearchParams(window.location.search).get('relay');
-                if (urlRelay && /^https?:\/\//i.test(urlRelay.trim())) {
-                    const cleanUrlRelay = urlRelay.trim().replace(/\/+$/, '');
-                    localStorage.setItem(STORAGE_CLOUD_PROXY, cleanUrlRelay);
-                    return cleanUrlRelay;
-                }
-            } catch(e) {}
             const raw = (localStorage.getItem(STORAGE_CLOUD_PROXY) || '').trim();
             return raw ? raw.replace(/\/+$/, '') : '';
         }

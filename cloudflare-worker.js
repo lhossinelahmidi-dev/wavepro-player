@@ -46,6 +46,21 @@ function isWaveProMac(mac) {
   return /^44:7D:E0:[0-9A-F]{2}:[0-9A-F]{2}:[0-9A-F]{2}$/.test(String(mac || '').trim().toUpperCase());
 }
 
+async function isKeyLocked(kv, mac) {
+  const raw = await kv.get('fail:' + mac);
+  return raw && parseInt(raw, 10) >= 5;
+}
+
+async function recordKeyFailure(kv, mac) {
+  const raw = await kv.get('fail:' + mac);
+  const count = (raw ? parseInt(raw, 10) : 0) + 1;
+  await kv.put('fail:' + mac, String(count), { expirationTtl: 900 });
+}
+
+async function clearKeyFailures(kv, mac) {
+  await kv.delete('fail:' + mac);
+}
+
 async function readJsonBody(request) {
   try {
     return await request.json();
@@ -86,16 +101,33 @@ export default {
 
         const existingRaw = await env.WAVEPRO_KV.get(kvKey);
         if (existingRaw) {
+          if (await isKeyLocked(env.WAVEPRO_KV, mac)) {
+            return jsonResponse({ ok: false, error: 'Too many invalid key attempts. Try again in 15 minutes.' }, 429);
+          }
           const existing = JSON.parse(existingRaw);
           if (String(existing.device_key) !== key) {
+            await recordKeyFailure(env.WAVEPRO_KV, mac);
             return jsonResponse({ ok: false, error: 'Device key mismatch' }, 403);
           }
+          await clearKeyFailures(env.WAVEPRO_KV, mac);
           // Check server-side 7-day trial expiration
           if (existing.expire_date && new Date(existing.expire_date).getTime() <= Date.now() && existing.status === 'trial') {
             existing.status = 'expired';
             await env.WAVEPRO_KV.put(kvKey, JSON.stringify(existing));
           }
           return jsonResponse({ ok: true, device: existing });
+        }
+
+        // Limit new 7-day free-trial registrations per client IP (max 3 per 30 days)
+        const clientIp = (request.headers.get('cf-connecting-ip') || '').trim();
+        if (clientIp) {
+          const ipKey = 'ip_trials:' + clientIp;
+          const ipCountRaw = await env.WAVEPRO_KV.get(ipKey);
+          const ipCount = ipCountRaw ? parseInt(ipCountRaw, 10) : 0;
+          if (ipCount >= 3) {
+            return jsonResponse({ ok: false, error: 'Free trial limit reached for this network. Please activate an existing device.' }, 429);
+          }
+          await env.WAVEPRO_KV.put(ipKey, String(ipCount + 1), { expirationTtl: 30 * 86400 });
         }
 
         // First-time registration: 7-day free trial
@@ -122,12 +154,17 @@ export default {
         }
         const mac = String(body.mac).trim().toUpperCase();
         const key = String(body.key).trim();
+        if (await isKeyLocked(env.WAVEPRO_KV, mac)) {
+          return jsonResponse({ ok: false, error: 'Too many invalid key attempts. Try again in 15 minutes.' }, 429);
+        }
         const raw = await env.WAVEPRO_KV.get('dev:' + mac);
         if (!raw) return jsonResponse({ ok: false, error: 'device_not_found' }, 404);
         const dev = JSON.parse(raw);
         if (String(dev.device_key) !== key) {
+          await recordKeyFailure(env.WAVEPRO_KV, mac);
           return jsonResponse({ ok: false, error: 'device_not_found' }, 403);
         }
+        await clearKeyFailures(env.WAVEPRO_KV, mac);
         return jsonResponse({ ok: true, device: dev });
       }
 
@@ -143,12 +180,17 @@ export default {
           return jsonResponse({ ok: false, error: 'Invalid WavePro MAC or Device Key' }, 403);
         }
         const kvKey = 'dev:' + mac;
+        if (await isKeyLocked(env.WAVEPRO_KV, mac)) {
+          return jsonResponse({ ok: false, error: 'Too many invalid key attempts. Try again in 15 minutes.' }, 429);
+        }
         const raw = await env.WAVEPRO_KV.get(kvKey);
         if (!raw) return jsonResponse({ ok: false, error: 'device_not_found' }, 404);
         const dev = JSON.parse(raw);
         if (String(dev.device_key) !== key) {
+          await recordKeyFailure(env.WAVEPRO_KV, mac);
           return jsonResponse({ ok: false, error: 'Invalid device key' }, 403);
         }
+        await clearKeyFailures(env.WAVEPRO_KV, mac);
         dev.playlists = body.playlists;
         dev.updated_at = new Date().toISOString();
         await env.WAVEPRO_KV.put(kvKey, JSON.stringify(dev));
